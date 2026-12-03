@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "./Groth16Verifier.sol";
+import "./IGroth16Verifier.sol";
 
 /**
  * @title IP256Verifier
@@ -19,6 +19,8 @@ interface IP256Verifier {
  *   SV-15 – Uses sha256() for domainSeparatedHash (matching WebCrypto ECDSA SHA-256) and binds nullifier, publicSeatId, and coiFlag
  *   SV-16 – Enforces non-zero & upper bounds on r and s; supports raw 160-byte EIP-7212 fallback (Daimo/OZ) plus 4-byte selector
  *   SV-17 – Separates Vote 1 (coiFlag == 0) named seat claims from Vote 2 (coiFlag == 1) so Stakeholders cannot lock out Scientists
+ *   SV-19 – Public-signal layout aligned with the circuit (12 signals, snarkjs order, see PublicSignals);
+ *           chainId and verifyingContract are now checked on-chain; placeholder verifiers are refused.
  */
 contract PanelRegistry {
     // -------------------------------------------------------------
@@ -91,6 +93,11 @@ contract PanelRegistry {
     error InvalidGroth16Proof();
     error ScientificSeatCapReached();
     error EcdsaInvalidOrMalleableSig();
+    error InvalidChainBinding(uint256 chainId);
+    error InvalidContractBinding(uint256 verifyingContract);
+    error PlaceholderVerifier();
+    error InvalidVotingWindow();
+    error VerifierAbiMismatch();
 
     // -------------------------------------------------------------
     // Events
@@ -131,9 +138,15 @@ contract PanelRegistry {
         address _safeTreasury,
         uint256[] memory _initialDkimKeyHashes
     ) {
-        if (_verifierAddress == address(0) || _safeTreasury == address(0)) {
+        if (_verifierAddress == address(0) || _safeTreasury == address(0) || _verifierAddress.code.length == 0) {
             revert InvalidAddress();
         }
+        if (_votingClosesAt <= block.timestamp) revert InvalidVotingWindow();
+        // SV-19: refuse verifiers that self-identify as placeholders (snarkjs verifiers lack this getter).
+        (bool ok, bytes memory ret) =
+            _verifierAddress.staticcall(abi.encodeWithSelector(IPlaceholderMarker.isPlaceholderVerifier.selector));
+        if (ok && ret.length == 32 && abi.decode(ret, (bool))) revert PlaceholderVerifier();
+        _probeVerifier(_verifierAddress);
 
         panelMerkleRoot = _panelMerkleRoot;
         electionEpoch = _electionEpoch;
@@ -156,7 +169,7 @@ contract PanelRegistry {
         uint256[2] calldata proofA,
         uint256[2][2] calldata proofB,
         uint256[2] calldata proofC,
-        uint256[10] calldata publicInputs,
+        uint256[N_PUBLIC_SIGNALS] calldata publicInputs,
         bytes calldata voterPubkey,
         bytes32 ballotHash,
         bytes32 ballotSigR,
@@ -165,17 +178,25 @@ contract PanelRegistry {
         if (block.timestamp > votingClosesAt) revert VotingWindowClosed();
 
         // 1. Validate Public Input Invariants (SV-07)
-        if (publicInputs[0] != panelMerkleRoot) revert InvalidMerkleRoot();
-        if (publicInputs[8] != electionEpoch) revert InvalidElectionEpoch();
-        if (!isValidDkimKeyHash[publicInputs[1]]) revert UnregisteredDkimKeyHash(publicInputs[1]);
+        if (publicInputs[PublicSignals.PANEL_MERKLE_ROOT] != panelMerkleRoot) revert InvalidMerkleRoot();
+        if (publicInputs[PublicSignals.ELECTION_EPOCH] != electionEpoch) revert InvalidElectionEpoch();
+        // SV-19: the email commitment and nullifier are bound to this chain and this contract.
+        if (publicInputs[PublicSignals.CHAIN_ID] != block.chainid) {
+            revert InvalidChainBinding(publicInputs[PublicSignals.CHAIN_ID]);
+        }
+        if (publicInputs[PublicSignals.VERIFYING_CONTRACT] != uint256(uint160(address(this)))) {
+            revert InvalidContractBinding(publicInputs[PublicSignals.VERIFYING_CONTRACT]);
+        }
+        uint256 dkimHash = publicInputs[PublicSignals.DKIM_PUBKEY_HASH];
+        if (!isValidDkimKeyHash[dkimHash]) revert UnregisteredDkimKeyHash(dkimHash);
 
-        uint256 publicSeatId = publicInputs[6];
+        uint256 publicSeatId = publicInputs[PublicSignals.PUBLIC_SEAT_ID];
         if (publicSeatId > MAX_PANEL_SEATS) revert InvalidSeatIdBounds(publicSeatId);
 
         // Strict range check on coiFlag bits (SV-05)
-        if (publicInputs[7] > 1) revert InvalidCoiFlag(publicInputs[7]);
-        // casting to uint8 is safe because publicInputs[7] <= 1
-        uint8 coiFlag = uint8(publicInputs[7]);
+        if (publicInputs[PublicSignals.COI_FLAG] > 1) revert InvalidCoiFlag(publicInputs[PublicSignals.COI_FLAG]);
+        // casting to uint8 is safe because the flag is <= 1
+        uint8 coiFlag = uint8(publicInputs[PublicSignals.COI_FLAG]);
 
         // SV-12: Enforce 300-seat cap for Vote 1 Scientific cohort
         if (coiFlag == 0 && totalScientificBallots >= MAX_PANEL_SEATS) {
@@ -183,7 +204,7 @@ contract PanelRegistry {
         }
 
         // Enforce nullifier has not been spent (SV-03)
-        uint256 nullifier = publicInputs[9];
+        uint256 nullifier = publicInputs[PublicSignals.SEAT_NULLIFIER];
         if (isNullifierSpent[nullifier]) revert NullifierAlreadySpent(nullifier);
 
         // SV-04 & SV-17: Enforce cohort-separated seat claim so Vote 2 cannot lock out Vote 1
@@ -256,12 +277,25 @@ contract PanelRegistry {
     }
 
     /**
+     * @dev SV-19: the verifier must implement the 12-signal ABI and must reject an all-zero proof.
+     *      Catches stale 10-input verifiers (selector mismatch -> revert) and accept-all stubs.
+     */
+    function _probeVerifier(address v) internal view {
+        uint256[2] memory a;
+        uint256[2][2] memory b;
+        uint256[2] memory c;
+        uint256[N_PUBLIC_SIGNALS] memory input;
+        (bool ok, bytes memory ret) = v.staticcall(abi.encodeCall(IGroth16Verifier.verifyProof, (a, b, c, input)));
+        if (!ok || ret.length != 32 || abi.decode(ret, (bool))) revert VerifierAbiMismatch();
+    }
+
+    /**
      * @dev Validates voterPubkey format (65 bytes: 0x04 || X || Y) and ensures limb decomposition
-     *      matches publicInputs[2..5] (SV-03).
+     *      matches the VOTER_PK_* public signals (SV-03).
      */
     function _validateAndExtractPubkey(
         bytes calldata voterPubkey,
-        uint256[10] calldata publicInputs
+        uint256[N_PUBLIC_SIGNALS] calldata publicInputs
     ) internal pure returns (uint256 pubX, uint256 pubY) {
         if (voterPubkey.length != 65 || voterPubkey[0] != 0x04) {
             revert InvalidVoterPubkeyLength();
@@ -271,10 +305,10 @@ contract PanelRegistry {
             pubY := calldataload(add(voterPubkey.offset, 33))
         }
         if (
-            (pubX >> 128) != publicInputs[2] ||
-            (pubX & type(uint128).max) != publicInputs[3] ||
-            (pubY >> 128) != publicInputs[4] ||
-            (pubY & type(uint128).max) != publicInputs[5]
+            (pubX >> 128) != publicInputs[PublicSignals.VOTER_PK_X_HI] ||
+            (pubX & type(uint128).max) != publicInputs[PublicSignals.VOTER_PK_X_LO] ||
+            (pubY >> 128) != publicInputs[PublicSignals.VOTER_PK_Y_HI] ||
+            (pubY & type(uint128).max) != publicInputs[PublicSignals.VOTER_PK_Y_LO]
         ) {
             revert VoterPubkeyLimbMismatch();
         }

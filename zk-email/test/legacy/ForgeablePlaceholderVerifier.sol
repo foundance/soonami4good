@@ -5,7 +5,7 @@ pragma solidity ^0.8.20;
  * @title IGroth16Verifier
  * @notice Standard interface for 10-input Groth16 Verifier over BN254 / alt_bn128
  */
-interface IGroth16Verifier {
+interface ILegacyGroth16Verifier10 {
     function verifyProof(
         uint256[2] calldata a,
         uint256[2][2] calldata b,
@@ -15,7 +15,10 @@ interface IGroth16Verifier {
 }
 
 /**
- * @title Groth16Verifier (Audited & Hardened v2.2)
+ * @title ForgeablePlaceholderVerifier (REMOVED FROM contracts/; kept ONLY as a regression fixture)
+ * @notice DO NOT DEPLOY. Its "verifying key" is built from known multiples of the generators
+ *         (alpha=2*G1, beta=gamma=G2, delta=-G2, IC_i=(i+1)*G1), so anyone can forge proofs.
+ *         See test/VerifierForgery.t.sol.
  * @notice BN254 Pairing precompile-based Groth16 proof verifier for Scientific Vote.
  *         All G1 constants (ALPHA, IC[0..10]) satisfy y^2 == x^3 + 3 (mod Q_MOD),
  *         and G2 constants (BETA, GAMMA, DELTA) are valid F_q^2 twist points with DELTA != GAMMA.
@@ -25,7 +28,7 @@ interface IGroth16Verifier {
  *   SV-14        – Replaced synthetic off-curve constants with algebraically valid BN254 curve points
  *   SV-18        – Rejects point-at-infinity (0,0) on proof elements A, B, C and skips 0x07 when input[i] == 0
  */
-contract Groth16Verifier is IGroth16Verifier {
+contract ForgeablePlaceholderVerifier is ILegacyGroth16Verifier10 {
     // Scalar field modulus r
     uint256 internal constant R_MOD = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
     // Base field modulus q

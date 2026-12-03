@@ -28,10 +28,23 @@ const isDryRun = args.includes("--dry-run");
 const targetArg = args.find(a => a.startsWith("--target="))?.split("=")[1] || "all";
 const networkArg = args.find(a => a.startsWith("--network="))?.split("=")[1] || "sepolia";
 
+// ------------------------------------------------------------------------------
+// HONESTY GUARD: the adapters below perform NO network calls. Every address, CID
+// and tx hash they report is synthesised locally. This tool is a pipeline
+// SIMULATION only. Real deployment paths:
+//   * contracts: forge script script/DeployPanelRegistry.s.sol (see script header)
+//   * worker:    npx wrangler deploy (relayer/cloudflare/wrangler.toml)
+// ------------------------------------------------------------------------------
+if (!isDryRun) {
+  console.error("deploy-all.js is a SIMULATION and cannot deploy anything. Re-run with --dry-run.");
+  console.error("For contracts use: forge script script/DeployPanelRegistry.s.sol (see its header).");
+  process.exit(1);
+}
+
 console.log("==================================================================");
-console.log("  2026 AI SCIENTIFIC VOTE - PRODUCTION DEPLOYMENT ORCHESTRATOR    ");
+console.log("  2026 AI SCIENTIFIC VOTE - DEPLOYMENT PIPELINE SIMULATION         ");
 console.log("==================================================================");
-console.log(` Mode:        ${isDryRun ? "DRY-RUN (Pre-flight validation only)" : "LIVE PRODUCTION DEPLOYMENT"}`);
+console.log(" Mode:        SIMULATION (no network calls; all outputs are synthetic)");
 console.log(` Target:      ${targetArg.toUpperCase()}`);
 console.log(` Network:     ${networkArg.toUpperCase()}`);
 console.log(` Environment: ${networkArg === "mainnet" ? "production" : "staging"}`);
@@ -57,7 +70,7 @@ const config = {
   EVM_CREATE2_SALT: process.env.EVM_CREATE2_SALT || "0x0000000000000000000000000000000000000000000000000000000000002026",
 
   // Audit
-  DEPLOY_AUDIT_HMAC_SECRET: process.env.DEPLOY_AUDIT_HMAC_SECRET || "production_audit_hmac_secret_2026_scientific_vote"
+  DEPLOY_AUDIT_HMAC_SECRET: process.env.DEPLOY_AUDIT_HMAC_SECRET || crypto.randomBytes(32).toString("hex") // ephemeral per run
 };
 
 // Bundle artifacts
