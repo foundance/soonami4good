@@ -49,7 +49,7 @@ In Climate science, establishing a 300-researcher panel without fossil-fuel or c
 
 ### 2.2 Hyperauthorship & Fast Knowledge Decay
 As noted in `Scientific Vote Ballot.html`:
-> *"Hyperauthorship makes this the hardest field to rank, and the fastest-moving ,  what someone published five years ago says least about what they know now."*
+> *"Hyperauthorship makes this the hardest field to rank, and the fastest-moving, what someone published five years ago says least about what they know now."*
 
 To counteract citation inflation and multi-hundred-author conference papers:
 1. **Fractional Author Attribution:** Author weight $W_a$ in paper $P$ is normalized by total author count $N_{\text{auth}}$ with an exponent penalizing massive consortia: $W_a = \frac{1}{(N_{\text{auth}})^{\gamma}}$ where $\gamma = 0.65$.

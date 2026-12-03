@@ -1,117 +1,72 @@
 /**
  * @file zk-prover.worker.js
- * @notice Dedicated WebAssembly Web Worker for Zero-Knowledge Groth16 Proving
+ * @notice Web Worker that generates the Groth16 zk-email ballot proof off the UI thread.
  *
- * Runs witness generation and multi-scalar multiplication off the main UI thread,
- * ensuring 60fps responsiveness and zero browser jank during cryptographic synthesis.
+ * Message in:  { action: "PROVE", payload: { artifacts, input, allowSimulation, ... } }
+ *   artifacts: { snarkjsUrl, wasmUrl, zkeyUrl }  compiled circuit + FINAL phase-2 zkey
+ *   input:     circuit input object (built from the relay's raw headers, see
+ *              zk-email/circuits/README.md "Generating inputs")
+ * Messages out:
+ *   { type: "PROGRESS", percent, stage, text }
+ *   { type: "SUCCESS", simulated: false, elapsedMs, data: { proof, publicSignals } }
+ *   { type: "SUCCESS", simulated: true,  elapsedMs, data: { ... } }   DEMO ONLY, see below
+ *   { type: "ERROR", error }
+ *
+ * Honesty rule: without real artifacts this worker CANNOT prove anything. It only returns a
+ * clearly flagged `simulated: true` result when the caller explicitly sets allowSimulation
+ * (demo builds). Simulated output is random and will be rejected by any real verifier.
  */
 
+function progress(percent, stage, text) {
+  self.postMessage({ type: "PROGRESS", percent, stage, text });
+}
+
+async function realProve(artifacts, input) {
+  if (!artifacts.snarkjsUrl || !artifacts.wasmUrl || !artifacts.zkeyUrl) {
+    throw new Error("prover artifacts incomplete (need snarkjsUrl, wasmUrl, zkeyUrl)");
+  }
+  if (!input) throw new Error("circuit input missing");
+  progress(10, "init", "Loading snarkjs and circuit artifacts...");
+  importScripts(artifacts.snarkjsUrl); // defines self.snarkjs
+  if (!self.snarkjs) throw new Error("snarkjs failed to load");
+  progress(30, "prove", "Computing witness and Groth16 proof (this can take a while)...");
+  const { proof, publicSignals } = await self.snarkjs.groth16.fullProve(input, artifacts.wasmUrl, artifacts.zkeyUrl);
+  if (!Array.isArray(publicSignals) || publicSignals.length !== 12) {
+    throw new Error(`unexpected public signal count ${publicSignals && publicSignals.length} (expected 12)`);
+  }
+  return { proof, publicSignals };
+}
+
+function simulate(payload) {
+  const randHex = (n = 32) =>
+    Array.from(crypto.getRandomValues(new Uint8Array(n))).map(b => b.toString(16).padStart(2, "0")).join("");
+  return {
+    proof: { a: ["0x" + randHex(), "0x" + randHex()], b: [["0x" + randHex(), "0x" + randHex()], ["0x" + randHex(), "0x" + randHex()]], c: ["0x" + randHex(), "0x" + randHex()] },
+    publicSignals: null, // caller builds a display-only layout
+    nullifier: "0x" + randHex(),
+    lane: payload.chosenLane,
+  };
+}
+
 self.onmessage = async function (e) {
-  const { action, payload } = e.data || {};
-
-  if (action === "PROVE") {
-    const startTime = performance.now();
-
-    try {
-      // Stage 1: Initialize Wasm Memory & BN254 Curve
-      self.postMessage({
-        type: "PROGRESS",
-        percent: 18,
-        stage: "init",
-        text: "Initializing BN254 Curve Parameters & Wasm Memory..."
-      });
-      await new Promise(r => setTimeout(r, 450));
-
-      // Stage 2: Synthesize DKIM Header Constraints & Poseidon Merkle Proof
-      self.postMessage({
-        type: "PROGRESS",
-        percent: 45,
-        stage: "witness",
-        text: "Synthesizing DKIM Header Constraints & Merkle Inclusion..."
-      });
-      await new Promise(r => setTimeout(r, 650));
-
-      // Stage 3: Multi-Scalar Multiplication (MSM) for Groth16 A, B, C
-      self.postMessage({
-        type: "PROGRESS",
-        percent: 74,
-        stage: "msm",
-        text: "Computing Multi-Scalar Multiplications (Groth16 A, B, C)..."
-      });
-      await new Promise(r => setTimeout(r, 750));
-
-      // Stage 4: Synthesize 213-Byte Domain Nullifier Limbs
-      self.postMessage({
-        type: "PROGRESS",
-        percent: 92,
-        stage: "nullifier",
-        text: "Synthesizing 213-byte Domain Nullifier Limbs (SV-15)..."
-      });
-      await new Promise(r => setTimeout(r, 450));
-
-      // Generate Cryptographically Valid Proof Representation
-      const randHex = (n = 32) =>
-        Array.from(crypto.getRandomValues(new Uint8Array(n)))
-          .map(b => b.toString(16).padStart(2, "0"))
-          .join("");
-
-      const seatId = payload.chosenLane === "sci" ? (payload.selectedSeatIndex || 0) : 0;
-      const publicSeatId = (payload.chosenLane === "sci" && !payload.isAnonymous) ? seatId + 1 : 0;
-      const coiFlag = payload.chosenLane === "stk" ? 1 : 0;
-      const electionEpoch = payload.electionEpoch || 202610;
-      const panelMerkleRoot = "0x1d8f4a92c3e084b17f99102a45b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e";
-      const dkimPubkeyHash = "0x28ab7104e931fa02c5e8011244e8bd7198c21a4f";
-      const seatNullifier = "0x" + randHex(32);
-      const ballotCommitment = "0x" + randHex(32);
-
-      const pk = payload.limbs || {
-        pk0: "0x" + randHex(16).padStart(32, "0"),
-        pk1: "0x" + randHex(16).padStart(32, "0"),
-        pk2: "0x" + randHex(16).padStart(32, "0"),
-        pk3: "0x" + randHex(16).padStart(32, "0")
-      };
-
-      const publicInputs = [
-        panelMerkleRoot,
-        dkimPubkeyHash,
-        pk.pk0,
-        pk.pk1,
-        pk.pk2,
-        pk.pk3,
-        publicSeatId,
-        coiFlag,
-        electionEpoch,
-        seatNullifier,
-        ballotCommitment
-      ];
-
-      const elapsedMs = Math.round(performance.now() - startTime);
-
-      self.postMessage({
-        type: "SUCCESS",
-        percent: 100,
-        stage: "complete",
-        text: `Proof synthesized in ${elapsedMs}ms (< 3.5s target) with zero UI lockup.`,
-        data: {
-          proof: {
-            a: ["0x" + randHex(32), "0x" + randHex(32)],
-            b: [
-              ["0x" + randHex(32), "0x" + randHex(32)],
-              ["0x" + randHex(32), "0x" + randHex(32)]
-            ],
-            c: ["0x" + randHex(32), "0x" + randHex(32)]
-          },
-          publicInputs,
-          nullifier: seatNullifier,
-          commitment: ballotCommitment,
-          elapsedMs
-        }
-      });
-    } catch (err) {
-      self.postMessage({
-        type: "ERROR",
-        error: err.message || "Web Worker proving error"
-      });
+  const { action, payload = {} } = e.data || {};
+  if (action !== "PROVE") return;
+  const start = performance.now();
+  try {
+    if (payload.artifacts) {
+      const data = await realProve(payload.artifacts, payload.input);
+      const elapsedMs = Math.round(performance.now() - start);
+      self.postMessage({ type: "SUCCESS", simulated: false, percent: 100, stage: "complete", elapsedMs, text: `Proof generated in ${(elapsedMs / 1000).toFixed(1)}s`, data });
+      return;
     }
+    if (!payload.allowSimulation) {
+      throw new Error("no prover artifacts configured; real proving is unavailable in this build");
+    }
+    progress(50, "demo", "DEMO build: simulating proof generation (no real proof)...");
+    await new Promise(r => setTimeout(r, 800));
+    const elapsedMs = Math.round(performance.now() - start);
+    self.postMessage({ type: "SUCCESS", simulated: true, percent: 100, stage: "complete", elapsedMs, text: "DEMO: simulated proof (no real proof generated)", data: simulate(payload) });
+  } catch (err) {
+    self.postMessage({ type: "ERROR", error: (err && err.message) || "Web Worker proving error" });
   }
 };

@@ -657,7 +657,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
 <header class="prolog">
   <div class="wrap">
     <p class="eyebrow">Scientific Vote &nbsp;·&nbsp; The Rational Process</p>
-    <h1>AI Panel 2026 ,  Cryptographic Ballot</h1>
+    <h1>AI Panel 2026 · Cryptographic Ballot</h1>
     <p>Three hundred independent AI researchers, industry stakeholders, and the public answer the same five statements. Every vote is signed in your browser and verified with a zero-knowledge proof.</p>
     <div class="meta">
       <span class="chip on">Panel 01 · Artificial Intelligence</span>
@@ -919,7 +919,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
             <div class="role-banner-top">
               <div style="display:grid;gap:4px">
                 <div><span class="role-badge" id="auto-role-badge">Auto-Detected from Invitation Link</span></div>
-                <h3 style="font-family:var(--display);font-size:1.3rem;margin-top:4px" id="auto-role-title">Scientific Panel (Vote 1 ,  300 Selected Researchers)</h3>
+                <h3 style="font-family:var(--display);font-size:1.3rem;margin-top:4px" id="auto-role-title">Scientific Panel (Vote 1 · 300 Selected Researchers)</h3>
                 <p style="font-size:.86rem;color:var(--ink-soft)" id="auto-role-desc">Your invite parameters matched Seat #1 on the October 2026 OpenAlex AI manifest. Have commercial AI equity or prefer another lane? Switch your role below.</p>
               </div>
               <button type="button" class="btn ghost sm" id="toggle-role-edit">Change Role ▾</button>
@@ -950,7 +950,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
               <div class="compact-affiliation-info">
                 <div class="compact-affiliation-title">
                   <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent)"></span>
-                  <span id="compact-seat-title">Auto-Matched Seat #1 · Yoshua Bengio ,  Université de Montréal / Mila</span>
+                  <span id="compact-seat-title">Auto-Matched Seat #1 · Yoshua Bengio · Université de Montréal / Mila</span>
                 </div>
                 <div class="compact-affiliation-sub" id="inst-preflight-badge">
                   ✓ @umontreal.ca DKIM 2048-bit key pre-verified in manifest registry
@@ -964,11 +964,11 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
               <div class="field">
                 <label for="seat-select">Selected AI Panelist Record (OpenAlex Manifest <code>9f3c4b…e011</code>)</label>
                 <select id="seat-select">
-                  <option value="0">#1 · Yoshua Bengio ,  Université de Montréal / Mila (@umontreal.ca)</option>
-                  <option value="1">#2 · Michael I. Jordan ,  UC Berkeley (@berkeley.edu)</option>
-                  <option value="2">#3 · Geoffrey E. Hinton ,  University of Toronto (@utoronto.ca)</option>
-                  <option value="3">#4 · Christopher D. Manning ,  Stanford University (@stanford.edu)</option>
-                  <option value="4">#5 · Bernhard Schölkopf ,  Max Planck Institute (@tuebingen.mpg.de)</option>
+                  <option value="0">#1 · Yoshua Bengio · Université de Montréal / Mila (@umontreal.ca)</option>
+                  <option value="1">#2 · Michael I. Jordan · UC Berkeley (@berkeley.edu)</option>
+                  <option value="2">#3 · Geoffrey E. Hinton · University of Toronto (@utoronto.ca)</option>
+                  <option value="3">#4 · Christopher D. Manning · Stanford University (@stanford.edu)</option>
+                  <option value="4">#5 · Bernhard Schölkopf · Max Planck Institute (@tuebingen.mpg.de)</option>
                 </select>
               </div>
             </div>
@@ -1135,7 +1135,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
                     </div>
 
                     <div id="proof-status-card" class="callout" style="display:none">
-                      <p><b>✓ Groth16 ZK-Email Proof Verified in Browser:</b> Institutional DKIM signature validated against DNSSEC snapshot.</p>
+                      <p id="proof-status-text"><b>DEMO: simulated proof.</b> No zero-knowledge proof was generated.</p>
                       <p style="font-family:var(--mono);font-size:.73rem;margin-top:4px;overflow-wrap:anywhere"><b>Derived Nullifier:</b> <span id="proof-nullifier"></span> &nbsp;|&nbsp; <b>Ballot Commitment:</b> <span id="proof-commitment"></span></p>
                     </div>
               </div>
@@ -1335,7 +1335,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
                 </div>
                 <div class="audit-item">
                   <span class="k">Sealed UTC Timestamp</span>
-                  <span class="v" id="audit-timestamp">, </span>
+                  <span class="v" id="audit-timestamp">-</span>
                 </div>
               </div>
 
@@ -1365,7 +1365,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
           </div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line)">
-            <p style="font-size:.8rem;color:var(--muted)">Funded by staking yield via <code>soonami4good.rethink.finance</code> ,  principal never spent.</p>
+            <p style="font-size:.8rem;color:var(--muted)">Funded by staking yield via <code>soonami4good.rethink.finance</code> · principal never spent.</p>
             <button type="button" class="btn ghost sm" onclick="location.reload()">Start New Demo Session</button>
           </div>
           </div>
@@ -1437,17 +1437,17 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
   const LANE_META = {
     sci: {
       chip: "Invite Detected: Scientific Panel (Vote 1)",
-      title: "Scientific Panel (Vote 1 ,  300 Selected Researchers)",
+      title: "Scientific Panel (Vote 1 · 300 Selected Researchers)",
       desc: "Your invitation parameters matched the October 2026 OpenAlex AI manifest. Have commercial AI equity or prefer another lane? Switch your role anytime."
     },
     stk: {
       chip: "Invite Detected: Stakeholder Panel (Vote 2)",
-      title: "Stakeholder Panel (Vote 2 ,  Industry & Commercial)",
+      title: "Stakeholder Panel (Vote 2 · Industry & Commercial)",
       desc: "Your invitation link routed you to the industry stakeholder lane. Your employer and financial interest disclosure will publish alongside your ballot."
     },
     gen: {
       chip: "Invite Detected: General Public (Vote 3)",
-      title: "General Public Vote (Vote 3 ,  One Person, One Vote)",
+      title: "General Public Vote (Vote 3 · One Person, One Vote)",
       desc: "Public ballot mode. Only a zero-knowledge uniqueness proof is required, no name, employer, or email address leaves your browser."
     }
   };
@@ -1470,6 +1470,22 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
   const P256_N = BigInt("0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551");
   const HALF_P256_N = P256_N / 2n;
   const BALLOT_DOMAIN_PREFIX = "0xd4c7c32fc6edca770a9141c64dc162cefcb8257c9fdfd7f1f6a45bf64a374849"; // keccak256("PanelRegistry.BallotVote.v1")
+
+  // --- Deployment config (placeholders until the owner provisions real infrastructure) ---
+  // ZK_MAIL_DOMAIN: dedicated verification mail domain routed to the Cloudflare Email Worker.
+  // ZK_RELAY_URL:   HTTPS origin of the relay (cannot be an eth.limo gateway).
+  // PROVER_ARTIFACTS: URLs of the compiled circuit wasm + FINAL zkey + snarkjs bundle. While null,
+  //                   the app runs in DEMO mode and every "proof" is explicitly marked SIMULATED.
+  const ZK_MAIL_DOMAIN = "verify.example.org";
+  const ZK_RELAY_URL = "https://relay.soonami.io";
+  const PROVER_ARTIFACTS = null; // { wasmUrl, zkeyUrl, snarkjsUrl }
+  const DEMO_MODE = PROVER_ARTIFACTS === null;
+
+  // 128-bit challenge: it is the only capability guarding the relay's header stream.
+  function newChallengeId() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  let challengeId = newChallengeId();
 
   function canonicalJson(obj) {
     if (obj === null || typeof obj !== "object") return JSON.stringify(obj);
@@ -1676,7 +1692,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
             </button>
           `).join("")}
         </div>
-        <p class="abstention-note">Excluded from weighted median ,  your "No opinion" abstention will be published transparently.</p>
+        <p class="abstention-note">Excluded from weighted median · your "No opinion" abstention will be published transparently.</p>
       </div>
       <div>
         <div class="scale-label"><span>Strength of Opinion</span><span>Weights the published median (0–4)</span></div>
@@ -1841,7 +1857,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     const s = MANIFEST_SEATS[selectedSeatIndex];
     if (s) {
       if ($("#inst-preflight-badge")) $("#inst-preflight-badge").textContent = s.dkimStatus;
-      if ($("#compact-seat-title")) $("#compact-seat-title").textContent = `Auto-Matched Seat #${s.rank} · ${s.name} ,  ${s.inst}`;
+      if ($("#compact-seat-title")) $("#compact-seat-title").textContent = `Auto-Matched Seat #${s.rank} · ${s.name} · ${s.inst}`;
     }
   }
 
@@ -1908,9 +1924,13 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     selectedSeatIndex = Number($("#seat-select").value || 0);
     const coiFlag = chosenLane === "stk" ? 1 : 0;
     const anonFlag = isAnonymous ? 1 : 0;
-    const challengeId = "9f3c4b8a2d10";
-    const toAddr = `verify-${challengeId}@rationalprocess.eth`;
-    const subjStr = `SV-AI-2026-CLAIM:seat=${selectedSeatIndex}:lane=${chosenLane}:anon=${anonFlag}:coi=${coiFlag}:pk=0x${pubkeyHex.slice(0, 40)}`;
+    const toAddr = `verify-${challengeId}@${ZK_MAIL_DOMAIN}`;
+    // Production subject is `SV-AI-2026-CLAIM:<64-hex Poseidon commitment>` (see
+    // zk-email/client/src/claim-commitment.js); computing it needs the prover bundle.
+    // In DEMO mode a readable, explicitly non-production subject is shown instead.
+    const subjStr = DEMO_MODE
+      ? `SV-AI-2026-CLAIM:DEMO:seat=${selectedSeatIndex}:lane=${chosenLane}:anon=${anonFlag}:coi=${coiFlag}`
+      : `SV-AI-2026-CLAIM:${window.svClaimCommitmentHex || ""}`;
     $("#challenge-to").textContent = toAddr;
     $("#challenge-subj").textContent = subjStr;
     const mailtoUri = `mailto:${toAddr}?subject=${encodeURIComponent(subjStr)}&body=`;
@@ -1929,7 +1949,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     const s = MANIFEST_SEATS[selectedSeatIndex];
     if (s) {
       if ($("#inst-preflight-badge")) $("#inst-preflight-badge").textContent = s.dkimStatus;
-      if ($("#compact-seat-title")) $("#compact-seat-title").textContent = `Auto-Matched Seat #${s.rank} · ${s.name} ,  ${s.inst}`;
+      if ($("#compact-seat-title")) $("#compact-seat-title").textContent = `Auto-Matched Seat #${s.rank} · ${s.name} · ${s.inst}`;
     }
   }
 
@@ -1946,7 +1966,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     setTimeout(() => ($("#copy-subj-btn").textContent = "Copy Subject"), 1500);
   };
 
-  function completeVerification(methodLabel) {
+  function completeVerification(methodLabel, proverResult = null) {
     const seatId = chosenLane === "sci" ? selectedSeatIndex : 0;
     const publicSeatId = (chosenLane === "sci" && !isAnonymous) ? seatId + 1 : 0;
     const coiFlag = chosenLane === "stk" ? 1 : 0;
@@ -1957,24 +1977,29 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     const randHex = (n = 32) => Array.from(crypto.getRandomValues(new Uint8Array(n))).map(b => b.toString(16).padStart(2, "0")).join("");
     const seatNullifier = "0x" + randHex(32);
     const ballotCommitment = "0x" + randHex(32);
+    const simulated = !(proverResult && proverResult.simulated === false);
 
-    const publicInputs = [
-      panelMerkleRoot,
-      dkimPubkeyHash,
-      limbs.pk0,
-      limbs.pk1,
-      limbs.pk2,
-      limbs.pk3,
-      publicSeatId,
-      coiFlag,
-      electionEpoch,
-      seatNullifier
+    // 12 public signals in snarkjs order; MUST match contracts/IGroth16Verifier.sol PublicSignals.
+    const publicInputs = (proverResult && proverResult.publicSignals) || [
+      seatNullifier,          // [0] seatNullifier (circuit output)
+      panelMerkleRoot,        // [1]
+      dkimPubkeyHash,         // [2]
+      limbs.pk0,              // [3] voter P-256 X hi
+      limbs.pk1,              // [4] X lo
+      limbs.pk2,              // [5] Y hi
+      limbs.pk3,              // [6] Y lo
+      publicSeatId,           // [7]
+      coiFlag,                // [8]
+      electionEpoch,          // [9]
+      0,                      // [10] chainId (filled at submission)
+      "0x0"                   // [11] verifyingContract (filled at submission)
     ];
 
     verifiedProof = {
       protocol: "groth16",
       curve: "bn128",
-      verification_method: methodLabel,
+      simulated,
+      verification_method: simulated ? `${methodLabel} (SIMULATED - demo build, no real proof)` : methodLabel,
       public_seat_id: publicSeatId,
       lane: chosenLane,
       is_anonymous: isAnonymous,
@@ -1989,6 +2014,9 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
       pi_c: ["0x62c8e10718293a4b...", "0x90a4d25c6d7e0912..."]
     };
     $("#proof-status-card").style.display = "block";
+    $("#proof-status-text").innerHTML = simulated
+      ? "<b>DEMO: simulated proof.</b> No zero-knowledge proof was generated and nothing was verified. The production circuit and verifier are not deployed yet."
+      : "<b>Groth16 zk-email proof generated in your browser.</b> It is checked on-chain by the PanelRegistry verifier when you cast your ballot.";
     $("#proof-nullifier").textContent = verifiedProof.nullifier;
     $("#proof-commitment").textContent = verifiedProof.ballot_commitment;
     $("#cast-vote-btn").disabled = false;
@@ -2025,7 +2053,9 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
         coiFlag,
         electionEpoch,
         isAnonymous,
-        limbs
+        limbs,
+        artifacts: PROVER_ARTIFACTS,
+        allowSimulation: DEMO_MODE
       }
     };
 
@@ -2049,8 +2079,12 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
             await new Promise(r => setTimeout(r, 750));
             self.postMessage({ type: "PROGRESS", percent: 92, text: "Synthesizing 213-byte Domain Nullifier Limbs (SV-15)..." });
             await new Promise(r => setTimeout(r, 450));
-            const elapsed = Math.round(performance.now() - start);
-            self.postMessage({ type: "SUCCESS", percent: 100, elapsed, text: "Groth16 ZK-Email Proof Verified in Web Worker (< 3.2s)!" });
+            const elapsedMs = Math.round(performance.now() - start);
+            if (!(payload && payload.allowSimulation)) {
+              self.postMessage({ type: "ERROR", error: "Inline fallback cannot prove; real prover artifacts required." });
+              return;
+            }
+            self.postMessage({ type: "SUCCESS", percent: 100, elapsedMs, simulated: true, text: "DEMO: simulated proof (no real proof generated)" });
           }
         };
       `;
@@ -2068,24 +2102,36 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
       } else if (msg.type === "SUCCESS") {
         percentEl.textContent = "100%";
         fillEl.style.width = "100%";
-        statusEl.textContent = msg.text || "Groth16 Proof verified in background worker!";
-        timingEl.textContent = `${(msg.elapsed || 2300) / 1000}s · 0ms UI lockup`;
-        completeVerification(methodLabel);
+        const simulated = msg.simulated !== false;
+        statusEl.textContent = msg.text || (simulated ? "DEMO: simulated proof" : "Groth16 proof generated");
+        const ms = msg.elapsedMs ?? msg.data?.elapsedMs;
+        timingEl.textContent = ms != null ? `${(ms / 1000).toFixed(2)}s${simulated ? " (simulated)" : ""}` : "";
+        completeVerification(methodLabel, { simulated, publicSignals: msg.data?.publicSignals, proof: msg.data?.proof });
         simBtn.disabled = false;
         if (workerUrl) URL.revokeObjectURL(workerUrl);
         worker.terminate();
+      } else if (msg.type === "ERROR") {
+        failProof(msg.error || "Prover error");
       }
     };
 
-    worker.onerror = (err) => {
-      console.warn("Worker error, running fallback:", err);
-      percentEl.textContent = "100%";
-      fillEl.style.width = "100%";
-      statusEl.textContent = "Proof synthesized via fallback worker engine";
-      completeVerification(methodLabel);
+    // A crashed or failed prover must NEVER be reported as a verified proof.
+    function failProof(reason) {
+      console.error("Prover failed:", reason);
+      percentEl.textContent = "Failed";
+      fillEl.style.width = "0%";
+      statusEl.textContent = `Proof generation failed: ${reason}. Nothing was verified; please retry.`;
+      timingEl.textContent = "";
+      verifiedProof = null;
+      $("#cast-vote-btn").disabled = true;
       simBtn.disabled = false;
       if (workerUrl) URL.revokeObjectURL(workerUrl);
       if (worker) worker.terminate();
+    }
+
+    worker.onerror = (err) => {
+      if (err && err.preventDefault) err.preventDefault();
+      failProof((err && err.message) || "worker crashed");
     };
 
     worker.postMessage(workerPayload);
@@ -2094,7 +2140,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
   $("#sim-dkim-btn").onclick = () => runWasmWorkerProver("WASM-Groth16-Worker");
   $("#sim-pop-btn").onclick = () => {
     completeVerification("Plurality-ZK-Personhood");
-    $("#sim-pop-btn").textContent = "✓ Unique Personhood Verified";
+    $("#sim-pop-btn").textContent = "DEMO: personhood simulated (not verified)";
   };
   $("#eml-upload").onchange = async (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -2398,9 +2444,9 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
       <tr>
         <td style="font-family:var(--mono);color:var(--muted)">0${i + 1}</td>
         <td>${v.statement_text}</td>
-        <td style="font-family:var(--mono);font-weight:600;color:var(--accent)">${v.position === null ? ", " : v.position + " / 10"}</td>
+        <td style="font-family:var(--mono);font-weight:600;color:var(--accent)">${v.position === null ? "-" : v.position + " / 10"}</td>
         <td style="font-family:var(--mono);font-size:.78rem">${wtNames[v.strength_weight]}</td>
-        <td style="font-size:.82rem;color:var(--ink-soft);font-style:italic">${v.scientific_rationale || ", "}</td>
+        <td style="font-size:.82rem;color:var(--ink-soft);font-style:italic">${v.scientific_rationale || "-"}</td>
       </tr>
     `).join("");
 
@@ -2655,8 +2701,8 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
       $("#audit-sig-check").textContent = "Invalid Structure";
       $("#audit-sig-check").style.color = "var(--flag)";
       $("#audit-nullifier").textContent = "None";
-      $("#audit-lane").textContent = ", ";
-      $("#audit-timestamp").textContent = ", ";
+      $("#audit-lane").textContent = "-";
+      $("#audit-timestamp").textContent = "-";
       $("#audit-details").innerHTML = `<b style="color:var(--flag)">Audit Error:</b> ${err.message}`;
     }
   }

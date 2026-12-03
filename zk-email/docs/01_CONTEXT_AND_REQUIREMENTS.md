@@ -45,7 +45,7 @@ In disciplines such as Climate science, identifying 300 preeminent academics wit
 
 ### 3.2 Hyperauthorship & Fast Knowledge Decay
 As codified in `Scientific Vote Ballot.html`:
-> *"Hyperauthorship makes this the hardest field to rank, and the fastest-moving ,  what someone published five years ago says least about what they know now."*
+> *"Hyperauthorship makes this the hardest field to rank, and the fastest-moving, what someone published five years ago says least about what they know now."*
 
 To maintain ranking legitimacy:
 1. **Fractional Author Weighting:** Author credit on large-scale collaborations decays non-linearly:
