@@ -1,4 +1,7 @@
 # 2026 AI Scientific Vote: Documentation Suite
+
+> **Current status (2026-12-03):** not production-ready. Read [05_PRODUCTION_READINESS_STATUS.md](05_PRODUCTION_READINESS_STATUS.md) first; where other documents disagree with it, it reflects the code.
+
 ## Production Architecture, Infrastructure Blueprint & Sovereign Deployment Manual
 
 Welcome to the official documentation suite for the **2026 AI Scientific Vote** (`zk-circuit`). This documentation provides a comprehensive, non-custodial architecture blueprint for both executive leadership and engineering teams.

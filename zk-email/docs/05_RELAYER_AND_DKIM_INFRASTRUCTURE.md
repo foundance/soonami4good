@@ -13,13 +13,13 @@ Files:
            │
            ▼
 [Cloudflare Email Worker]
-  • Intercepts verify-<challenge_id>@rationalprocess.eth
+  • Intercepts verify-<challenge_id>@<MAIL_DOMAIN> (dedicated mail domain; ENS names cannot receive mail)
   • Strips private email body text (privacy preservation)
   • Extracts RFC 5322 headers + DKIM-Signature
            │
            ▼ (HTTPS POST with X-Worker-Secret)
 [Actix-Web Broker]
-  • Broadcasts headers to active challenge channel
+  • One-shot hand-off: queues until the browser subscribes, delivers once, expires after 10 min
            │
            ▼ (SSE /api/v1/challenge/stream/{challenge_id})
 [Scientist Browser]
@@ -29,51 +29,42 @@ Files:
 
 ## 2. Cloudflare Email Worker Specification
 
-The worker isolates headers while strictly discarding body payload to maintain voter privacy:
+Source of truth: [`relayer/cloudflare/worker.js`](../relayer/cloudflare/worker.js), tests in
+[`tests/worker_test.js`](../tests/worker_test.js). The worker:
 
-```javascript
-export default {
-  async email(message, env, ctx) {
-    const recipient = message.to;
-    const match = recipient.match(/^verify-([a-f0-9]{12,64})@/i);
-    if (!match) {
-      message.setReject("Invalid challenge format.");
-      return;
-    }
-    const challengeId = match[1].toLowerCase();
+* **fails closed**: rejects mail if `WORKER_SECRET` (>= 32 chars), `BACKEND_API_URL` (https, not an
+  `eth.limo`/`eth.link` gateway) or `MAIL_DOMAIN` are missing;
+* accepts only `verify-<32-64 hex>@<MAIL_DOMAIN>` (128-bit challenge minimum);
+* forwards **only the header block** (<= 64 KB, stream-safe UTF-8 decoding) and rejects unsigned mail;
+* bounces the message if the relay is unreachable, errors, or reports the challenge as already used.
 
-    // Ingest stream and isolate RFC 5322 headers
-    const rawStream = message.raw;
-    const reader = rawStream.getReader();
-    let rawText = "";
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      rawText += new TextDecoder("utf-8").decode(value);
-    }
-    const headerEndIdx = rawText.indexOf("\r\n\r\n");
-    const headersPayload = headerEndIdx !== -1 ? rawText.substring(0, headerEndIdx) : rawText;
+Configuration (never commit secret values):
 
-    // Secure dispatch to broker
-    await fetch(`${env.BACKEND_API_URL}/api/v1/challenge/push/${challengeId}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "text/plain",
-        "X-Worker-Secret": env.WORKER_SECRET
-      },
-      body: headersPayload
-    });
-  }
-};
+```bash
+cd zk-email/relayer/cloudflare
+# [vars] in wrangler.toml: BACKEND_API_URL=https://relay.<your-domain>, MAIL_DOMAIN=<verification mail domain>
+npx wrangler secret put WORKER_SECRET            # same value as the relay's WORKER_SECRET
+npx wrangler deploy                              # owner sign-off required
 ```
 
 ---
 
-## 3. Actix-Web SSE Broker & In-Memory Routing
+## 3. Relay (Actix-Web) Endpoints
 
-The backend implements `ChallengeBroker` using Tokio broadcast channels:
-* `/api/v1/challenge/push/{challenge_id}`: Authenticated endpoint accepting pushed headers from Cloudflare.
-* `/api/v1/challenge/stream/{challenge_id}`: SSE endpoint streaming header bytes directly to the waiting browser tab.
+Source of truth: [`relayer/src/main.rs`](../relayer/src/main.rs) (`cargo test` runs its unit tests).
+
+* Startup **refuses to run** without `WORKER_SECRET` (>= 32 chars); there is no default.
+* `POST /api/v1/challenge/push/{id}`: requires `X-Worker-Secret` (constant-time comparison), 32-64 hex id,
+  header block <= 64 KB. Returns `200 delivered`, `202 queued`, or `409 rejected` (duplicate email).
+* `GET /api/v1/challenge/stream/{id}`: SSE, exactly one event: `received` (with verbatim `raw_headers`),
+  `timeout` (180 s, reconnect to keep waiting) or `error`. One listener per challenge.
+* `GET /api/v1/dnssec/snapshot/{domain}/{selector}`: DKIM TXT lookup. It does **not** claim DNSSEC
+  validation (the resolver cannot report proof status); trust comes from the on-chain DKIM allow-list.
+* `GET /health`.
+* Env: `WORKER_SECRET` (required), `BIND_ADDR` (default `0.0.0.0:8088`), `CORS_ALLOWED_ORIGINS`
+  (comma-separated; unset = any origin for GET only). Terminate TLS in front (e.g. `https://relay.soonami.io`).
+* Headers are forwarded verbatim. DKIM canonicalisation happens in the browser input generator,
+  because a server-side re-canonicalisation would break the signature.
 
 ---
 

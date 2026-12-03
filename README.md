@@ -1,5 +1,7 @@
 # zk-cirket: AI Scientific Vote 2026
 
+> **Current status (2026-12-03):** not production-ready. Read [05_PRODUCTION_READINESS_STATUS.md](documentation/05_PRODUCTION_READINESS_STATUS.md) first; where other documents disagree with it, it reflects the code.
+
 An audited, non-custodial decentralized epistemic governance protocol and ZK-Email ballot box built for the **2026 AI Scientific Vote** (soonami4good / The Rational Process).
 
 ---

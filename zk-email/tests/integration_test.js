@@ -245,24 +245,20 @@ async function runTests() {
   // ----------------------------------------------------
   // TEST 6: Mathematical Invariant Check on BN254 Verifying Key (SV-14, SV-18)
   // ----------------------------------------------------
-  console.log("\n[Test 6] BN254 Curve Equation Invariant Verification (SV-14)...");
-  const solPath = new URL("../contracts/Groth16Verifier.sol", import.meta.url);
-  const solText = fs.readFileSync(solPath, "utf8");
-  const xMatches = [...solText.matchAll(/uint256\s+internal\s+constant\s+([A-Z0-9]+)_X\s*=\s*([0-9]+);/g)];
-  const yMatches = Object.fromEntries(
-    [...solText.matchAll(/uint256\s+internal\s+constant\s+([A-Z0-9]+)_Y\s*=\s*([0-9]+);/g)].map(m => [m[1], BigInt(m[2])])
-  );
-
-  assert(xMatches.length >= 11, `Parsed ${xMatches.length} G1 points from Groth16Verifier.sol`);
-
-  for (const m of xMatches) {
-    const name = m[1];
-    const x = BigInt(m[2]);
-    const y = yMatches[name];
-    assert(y !== undefined, `Found Y coordinate for ${name}`);
-    const lhs = (y * y) % Q_MOD;
-    const rhs = ((x * x % Q_MOD) * x + 3n) % Q_MOD;
-    assert(lhs === rhs, `Groth16Verifier ${name} satisfies BN254 curve equation y^2 == x^3 + 3 (mod Q_MOD)`);
+  console.log("\n[Test 6] Groth16 verifier status (SV-19)...");
+  // The former "verifier" passed an on-curve check yet was trivially forgeable (see
+  // test/VerifierForgery.t.sol). Being on the curve says nothing about soundness; only a
+  // verifier exported from a real phase-2 zkey is meaningful.
+  const realVerifier = new URL("../contracts/Groth16Verifier.sol", import.meta.url);
+  if (fs.existsSync(realVerifier)) {
+    const solText = fs.readFileSync(realVerifier, "utf8");
+    const ics = [...solText.matchAll(/constant\s+IC(\d+)x\s*=/g)].length;
+    assert(ics === 13, `snarkjs verifier has 13 IC points for 12 public signals (found ${ics})`);
+    assert(/uint\[12\] calldata _pubSignals/.test(solText), "snarkjs verifier takes 12 public signals");
+  } else {
+    const ph = fs.readFileSync(new URL("../contracts/UnconfiguredGroth16Verifier.sol", import.meta.url), "utf8");
+    assert(/return false;/.test(ph), "no real verifier yet: fail-closed placeholder in place (rejects all proofs)");
+    console.log("  NOTE: contracts/Groth16Verifier.sol absent; trusted setup not yet run (see circuits/README.md)");
   }
 
   // ----------------------------------------------------

@@ -1,4 +1,7 @@
 # zk-cirket Architecture & Specification Documentation
+
+> **Current status (2026-12-03):** not production-ready. Read [05_PRODUCTION_READINESS_STATUS.md](../../documentation/05_PRODUCTION_READINESS_STATUS.md) first; where other documents disagree with it, it reflects the code.
+
 ## AI Scientific Vote 2026: ZK-Email Ballot Box
 
 Welcome to the technical documentation repository for the **zk-cirket** decentralized voting application developed for the **2026 AI Scientific Vote** (soonami4good / The Rational Process).

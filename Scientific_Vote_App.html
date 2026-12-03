@@ -1926,7 +1926,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     const anonFlag = isAnonymous ? 1 : 0;
     const toAddr = `verify-${challengeId}@${ZK_MAIL_DOMAIN}`;
     // Production subject is `SV-AI-2026-CLAIM:<64-hex Poseidon commitment>` (see
-    // zk-email/client/src/claim-commitment.js); computing it needs the prover bundle.
+    // zk-email/circuits/scripts/inputs.js claimSubject()); computing it needs the prover bundle.
     // In DEMO mode a readable, explicitly non-production subject is shown instead.
     const subjStr = DEMO_MODE
       ? `SV-AI-2026-CLAIM:DEMO:seat=${selectedSeatIndex}:lane=${chosenLane}:anon=${anonFlag}:coi=${coiFlag}`

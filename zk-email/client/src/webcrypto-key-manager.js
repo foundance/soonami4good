@@ -136,15 +136,21 @@ export class WebCryptoKeyManager {
   }
 
   /**
-   * Constructs the zero-secret mailto: URI
+   * Constructs the zero-secret mailto: URI.
+   * @param recipientDomain dedicated verification mail domain (required; no default)
+   * @param subject `SV-AI-2026-CLAIM:<64 hex>` from circuits/scripts/inputs.js claimSubject(),
+   *        i.e. the Poseidon commitment to (voter key, publicSeatId, coiFlag, epoch, chainId, contract)
+   *        that the circuit checks against the DKIM-signed Subject header.
    */
-  buildMailtoChallenge({ seatId, coiFlag, recipientDomain = "rationalprocess.eth" }) {
-    if (seatId === undefined || seatId === null) {
-      throw new Error("seatId is required to construct claim challenge");
+  buildMailtoChallenge({ recipientDomain, subject }) {
+    if (!recipientDomain || /\.eth$/i.test(recipientDomain)) {
+      throw new Error("recipientDomain must be a real mail domain (ENS names cannot receive mail)");
+    }
+    if (!/^SV-AI-2026-CLAIM:[0-9a-f]{64}$/.test(subject || "")) {
+      throw new Error("subject must be SV-AI-2026-CLAIM:<64 lower-case hex commitment>");
     }
     const challengeId = this.generateChallengeId();
     const recipient = `verify-${challengeId}@${recipientDomain}`;
-    const subject = `SV-AI-2026-CLAIM:${seatId}:${this.pubkeyHex}:${coiFlag ? 1 : 0}`;
     const body = "Please send this verification email without altering the subject line.";
 
     const mailtoUrl = `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;

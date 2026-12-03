@@ -186,42 +186,27 @@ docker run -d \
 
 For enterprise high-availability during the 14-day global voting window, Route 2 offloads edge inbound email parsing to **Cloudflare Email Workers**:
 
-### Step 4.1: Cloudflare Email Routing Configuration
-1. In Cloudflare Dashboard, navigate to **Email Routing** for `rationalprocess.eth` (or your verified DNS zone).
-2. Configure Catch-All or Dedicated Route:
-   * **Custom Address:** `verify@rationalprocess.eth` (or `verify@scientificvote.org`).
-   * **Action:** Send to Worker -> `zk-email-verify-worker`.
+### Step 4.1: Mail domain and Email Routing
 
-### Step 4.2: Deploy Email Worker
-The email worker extracts the `DKIM-Signature` and subject headers and forwards them to the transaction relayer:
-```javascript
-export default {
-  async email(message, env, ctx) {
-    const rawEmail = await new Response(message.raw).text();
-    const subject = message.headers.get("subject") || "";
-    
-    // Validate challenge format
-    if (!subject.startsWith("SV-AI-2026-CLAIM:")) {
-      message.setReject("Invalid challenge header format");
-      return;
-    }
+> Status 2026-12-03: not provisioned. Requires owner sign-off (DNS + Cloudflare changes).
 
-    // Forward to secure relayer broker
-    const response = await fetch(env.RELAYER_ENDPOINT + "/submit-dkim-proof", {
-      method: "POST",
-      headers: {
-        "Content-Type": "text/plain",
-        "X-Worker-Secret": env.RELAYER_SHARED_SECRET
-      },
-      body: rawEmail
-    });
+1. Choose a **dedicated** verification mail domain or subdomain. ENS names such as `rationalprocess.eth`
+   cannot receive mail, and the `soonami.io` apex MX serves real mailboxes, so do not take it over.
+2. Enable Cloudflare Email Routing on that domain and route `verify-*@<domain>` (or a catch-all) to the
+   worker `zk-email-verifier-worker` (`zk-email/relayer/cloudflare/wrangler.toml`).
 
-    if (!response.ok) {
-      message.setReject("Relayer submission failed");
-    }
-  }
-};
-```
+### Step 4.2: Relay on a real HTTPS hostname, then the worker
+
+1. Run the relay (`zk-email/relayer`, `docker compose up -d zk-email-broker` with `WORKER_SECRET` in a
+   git-ignored `.env`) behind a TLS reverse proxy, e.g. `https://relay.soonami.io` -> `127.0.0.1:8088`.
+   An `eth.limo` gateway cannot host it.
+2. Set `BACKEND_API_URL` and `MAIL_DOMAIN` in `wrangler.toml`, then:
+   ```bash
+   npx wrangler secret put WORKER_SECRET   # same value as the relay
+   npx wrangler deploy
+   ```
+3. Worker behaviour and relay endpoints are specified in
+   [zk-email/docs/05_RELAYER_AND_DKIM_INFRASTRUCTURE.md](../zk-email/docs/05_RELAYER_AND_DKIM_INFRASTRUCTURE.md).
 
 ---
 

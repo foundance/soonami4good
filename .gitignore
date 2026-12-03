@@ -41,3 +41,6 @@ target/
 
 # Archives
 *.zip
+
+# Project-local native tools (e.g. circom built with cargo install --root)
+.tools/

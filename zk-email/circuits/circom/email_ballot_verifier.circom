@@ -1,173 +1,156 @@
 pragma circom 2.1.6;
 
-include "../node_modules/circomlib/circuits/poseidon.circom";
-include "../node_modules/circomlib/circuits/bitify.circom";
-include "../node_modules/@zk-email/circuits/lib/rsa.circom";
-include "../node_modules/@zk-email/circuits/lib/sha.circom";
-include "./regex/from_email_regex.circom";
-include "./regex/subject_payload_regex.circom";
+// Compile from zk-email/circuits with the project-local toolchain:
+//   npm ci && npm run compile          (see circuits/README.md)
+// Include paths are resolved with `-l node_modules`.
 
-/**
- * @title TreePoseidon32
- * @notice Computes a Poseidon hash over 32 limbs (2048-bit RSA modulus)
- *         using a 2-level binary tree of Poseidon(16) / Poseidon(2).
- *         Resolves the critical circomlib limitation where Poseidon(32) does not exist.
- */
-template TreePoseidon32() {
-    signal input in[32];
-    signal output out;
+include "circomlib/circuits/poseidon.circom";
+include "circomlib/circuits/bitify.circom";
+include "circomlib/circuits/comparators.circom";
+include "@zk-email/circuits/email-verifier.circom";
+include "@zk-email/circuits/utils/regex.circom";
+include "@zk-email/zk-regex-circom/circuits/common/from_addr_regex.circom";
+include "@zk-email/zk-regex-circom/circuits/common/subject_all_regex.circom";
 
-    component p1 = Poseidon(16);
-    component p2 = Poseidon(16);
+/// Lower-case hex encoding (64 ASCII chars, big-endian, zero-padded) of a field element.
+/// Uses Num2Bits_strict, so the encoding of a given field element is unique.
+template FieldToHex64() {
+    signal input in;
+    signal output out[64];
 
-    for (var i = 0; i < 16; i++) {
-        p1.inputs[i] <== in[i];
-        p2.inputs[i] <== in[i + 16];
+    signal bits[254] <== Num2Bits_strict()(in);
+    signal nibble[64];
+    component isDigit[64];
+    for (var j = 0; j < 64; j++) {
+        // nibble j counts from the most significant end; bits >= 254 are zero
+        var lo = (63 - j) * 4;
+        var acc = 0;
+        for (var t = 0; t < 4; t++) {
+            if (lo + t < 254) {
+                acc += bits[lo + t] * (1 << t);
+            }
+        }
+        nibble[j] <== acc;
+        isDigit[j] = LessThan(5);
+        isDigit[j].in[0] <== nibble[j];
+        isDigit[j].in[1] <== 10;
+        // '0'..'9' = 48..57, 'a'..'f' = 97..102
+        out[j] <== nibble[j] + 48 + 39 * (1 - isDigit[j].out);
     }
-
-    component root = Poseidon(2);
-    root.inputs[0] <== p1.out;
-    root.inputs[1] <== p2.out;
-
-    out <== root.out;
 }
 
 /**
- * @title ScientificVoteEmailBallotVerifier
- * @notice Audited, sound Groth16 circuit for institutional seat claiming.
+ * @title ScientificVoteEmailBallot
+ * @notice Proves, without revealing the email or the voter's address, that:
+ *   1. a DKIM RSA-2048/SHA-256 signature over the (canonicalised) signed header block verifies
+ *      under an RSA key whose PoseidonLarge hash is the public `dkimPubkeyHash`
+ *      (the contract checks that hash against its DNSSEC-snapshotted allow-list);
+ *   2. the signed `From:` address, hashed, is in the panel Merkle tree at leaf
+ *      Poseidon(seatId, coiFlag, Poseidon(packed from address));
+ *   3. the signed `Subject:` is exactly `SV-AI-2026-CLAIM:<64 hex>` (an optional tail is allowed
+ *      inside the reveal window) where the hex is the canonical encoding of
+ *      Poseidon(voterPubkey[0..3], publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract),
+ *      i.e. the mailbox owner authorised THIS ephemeral voter key, lane, epoch, chain and contract;
+ *   4. publicSeatId is either seatId (named ballot) or 0 (anonymous ballot);
+ *   5. seatNullifier = Poseidon(seatId, coiFlag, electionEpoch, chainId, verifyingContract).
  *
- * Security Fixes Applied:
- * 1. Resolved Poseidon(32) compile-time failure via TreePoseidon32.
- * 2. Constrained witness signals in regex components to prevent prover forgery.
- * 3. Enforced EIP-712 domain separation constraints (chainId, contract address, epoch).
+ * Public signals in snarkjs order (MUST match contracts/IGroth16Verifier.sol PublicSignals):
+ *   [0] seatNullifier (output)  [1] panelMerkleRoot  [2] dkimPubkeyHash  [3..6] voterPubkey
+ *   [7] publicSeatId  [8] coiFlag  [9] electionEpoch  [10] chainId  [11] verifyingContract
+ *
+ * Known limitations (documented in circuits/README.md, need an owner decision):
+ *   - The nullifier is derived from public data, so an "anonymous" ballot (publicSeatId = 0) can be
+ *     linked to its seat by anyone enumerating the <= 2^merkleDepth seats. Unlinkable anonymity
+ *     needs a voter-held secret committed in the leaf (Semaphore-style).
+ *   - The From address is hashed as signed (case-sensitive); the panel tree must use the exact form.
+ *   - No binding between the DKIM signing domain and the From domain beyond the allow-list.
  */
-template ScientificVoteEmailBallotVerifier(
-    maxHeaderBytes,      // 1024 bytes
-    rsaKeyBits,          // 2048 bits
-    merkleTreeDepth      // 9 (capacity: 512 seats)
-) {
-    var CHUNK_SIZE = 64;
-    var CHUNK_COUNT = rsaKeyBits / CHUNK_SIZE; // 32 limbs
+template ScientificVoteEmailBallot(maxHeadersLength, n, k, merkleDepth, maxEmailLength, maxSubjectLength) {
+    // ---------------- public inputs (declaration order defines snarkjs order) ----------------
+    signal input panelMerkleRoot;
+    signal input dkimPubkeyHash;
+    signal input voterPubkey[4];
+    signal input publicSeatId;
+    signal input coiFlag;
+    signal input electionEpoch;
+    signal input chainId;
+    signal input verifyingContract;
 
-    // ==========================================
-    // 1. PUBLIC INPUTS
-    // ==========================================
-    signal input panelMerkleRoot;            // Simon's 300 AI Panel Merkle Root
-    signal input dkimPubkeyHash;             // TreePoseidon32 hash of the university's RSA modulus N
-    signal input voterPubkey[4];             // Ephemeral voter public key limbs
-    signal input seatId;                     // Claimed seat index [0..299]
-    signal input coiFlag;                    // Conflict of interest declaration (0 = Vote 1, 1 = Vote 2)
-    signal input electionEpoch;              // Voting cycle identifier (e.g. 202610)
-    signal input chainId;                    // EIP-712 chainId binding (prevents cross-chain replay)
-    signal input verifyingContract;          // On-chain verifier address binding
+    // ---------------- public output ----------------
+    signal output seatNullifier;
 
-    // ==========================================
-    // 2. PUBLIC OUTPUTS
-    // ==========================================
-    signal output seatNullifier;             // Deterministic, unforgeable seat nullifier
+    // ---------------- private inputs ----------------
+    signal input emailHeader[maxHeadersLength];
+    signal input emailHeaderLength;
+    signal input pubkey[k];
+    signal input signature[k];
+    signal input fromEmailIndex;
+    signal input subjectIndex;
+    signal input seatId;
+    signal input merklePathElements[merkleDepth];
+    signal input merklePathIndices[merkleDepth];
 
-    // ==========================================
-    // 3. PRIVATE WITNESSES
-    // ==========================================
-    signal input rawHeaders[maxHeaderBytes];
-    signal input rawHeadersLength;
+    // 1. DKIM: RSA(SHA256(header)) under pubkey; body hash check disabled (worker strips bodies)
+    component ev = EmailVerifier(maxHeadersLength, 0, n, k, 1, 0, 0, 0);
+    ev.emailHeader <== emailHeader;
+    ev.emailHeaderLength <== emailHeaderLength;
+    ev.pubkey <== pubkey;
+    ev.signature <== signature;
+    ev.pubkeyHash === dkimPubkeyHash;
 
-    signal input rsaModulus[CHUNK_COUNT];
-    signal input rsaSignature[CHUNK_COUNT];
+    // 2. From address -> hash
+    signal (fromOk, fromReveal[maxHeadersLength]) <== FromAddrRegex(maxHeadersLength)(emailHeader);
+    fromOk === 1;
+    var emailInts = computeIntChunkLength(maxEmailLength);
+    signal fromPacked[emailInts] <== PackRegexReveal(maxHeadersLength, maxEmailLength)(fromReveal, fromEmailIndex);
+    signal fromAddrHash <== Poseidon(emailInts)(fromPacked);
 
-    signal input emailCanonicalHash;
-    signal input domainHash;
-    signal input merklePathElements[merkleTreeDepth];
-    signal input merklePathIndices[merkleTreeDepth];
+    // 3. Subject commitment
+    signal (subjOk, subjReveal[maxHeadersLength]) <== SubjectAllRegex(maxHeadersLength)(emailHeader);
+    subjOk === 1;
+    signal subject[maxSubjectLength] <== SelectRegexReveal(maxHeadersLength, maxSubjectLength)(subjReveal, subjectIndex);
 
-    // ==========================================
-    // 4. DKIM PUBLIC KEY HASH INTEGRITY (TREE POSEIDON)
-    // ==========================================
-    component modulusHasher = TreePoseidon32();
-    for (var i = 0; i < 32; i++) {
-        modulusHasher.in[i] <== rsaModulus[i];
-    }
-    modulusHasher.out === dkimPubkeyHash;
-
-    // ==========================================
-    // 5. HEADER SHA256 & RSA SIGNATURE VERIFICATION
-    // ==========================================
-    component sha = Sha256Bytes(maxHeaderBytes);
-    for (var i = 0; i < maxHeaderBytes; i++) {
-        sha.in_padded[i] <== rawHeaders[i];
-    }
-    sha.in_len_padded_bytes <== rawHeadersLength;
-
-    component rsaVerifier = RSAVerify64(CHUNK_SIZE, CHUNK_COUNT);
-    for (var i = 0; i < CHUNK_COUNT; i++) {
-        rsaVerifier.modulus[i] <== rsaModulus[i];
-        rsaVerifier.signature[i] <== rsaSignature[i];
-    }
-    for (var i = 0; i < 4; i++) {
-        rsaVerifier.base_message[i] <== sha.out[i];
+    var PREFIX_LEN = 17;
+    var prefix[PREFIX_LEN] = [83, 86, 45, 65, 73, 45, 50, 48, 50, 54, 45, 67, 76, 65, 73, 77, 58]; // "SV-AI-2026-CLAIM:"
+    assert(maxSubjectLength >= PREFIX_LEN + 64);
+    for (var i = 0; i < PREFIX_LEN; i++) {
+        subject[i] === prefix[i];
     }
 
-    // ==========================================
-    // 6. ZK-REGEX: FROM & SUBJECT PARSING
-    // ==========================================
-    component fromRegex = FromEmailRegex(maxHeaderBytes);
-    for (var i = 0; i < maxHeaderBytes; i++) {
-        fromRegex.msg[i] <== rawHeaders[i];
-    }
-    fromRegex.out === 1;
+    coiFlag * (1 - coiFlag) === 0;
 
-    component subjectRegex = SubjectPayloadRegex(maxHeaderBytes);
-    for (var i = 0; i < maxHeaderBytes; i++) {
-        subjectRegex.msg[i] <== rawHeaders[i];
-    }
-    subjectRegex.out === 1;
-
-    // Strict constraint bindings on extracted values
-    subjectRegex.extractedSeatId === seatId;
-    subjectRegex.extractedCoiFlag === coiFlag;
-    for (var i = 0; i < 4; i++) {
-        subjectRegex.extractedVoterPubkey[i] === voterPubkey[i];
+    signal commitment <== Poseidon(9)([
+        voterPubkey[0], voterPubkey[1], voterPubkey[2], voterPubkey[3],
+        publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract
+    ]);
+    signal commitmentHex[64] <== FieldToHex64()(commitment);
+    for (var i = 0; i < 64; i++) {
+        subject[PREFIX_LEN + i] === commitmentHex[i];
     }
 
-    // ==========================================
-    // 7. MERKLE MEMBERSHIP PROOF
-    // ==========================================
-    component leafHasher = Poseidon(3);
-    leafHasher.inputs[0] <== seatId;
-    leafHasher.inputs[1] <== emailCanonicalHash;
-    leafHasher.inputs[2] <== domainHash;
+    // 4. Seat: 1 <= seatId < 2^merkleDepth; publicSeatId in {0, seatId}
+    component seatBits = Num2Bits(merkleDepth);
+    seatBits.in <== seatId;
+    signal seatIsZero <== IsZero()(seatId);
+    seatIsZero === 0;
+    publicSeatId * (publicSeatId - seatId) === 0;
 
-    signal currentHash[merkleTreeDepth + 1];
-    currentHash[0] <== leafHasher.out;
-
-    for (var i = 0; i < merkleTreeDepth; i++) {
+    // 5. Merkle membership of Poseidon(seatId, coiFlag, fromAddrHash)
+    signal level[merkleDepth + 1];
+    level[0] <== Poseidon(3)([seatId, coiFlag, fromAddrHash]);
+    signal left[merkleDepth];
+    signal right[merkleDepth];
+    for (var i = 0; i < merkleDepth; i++) {
         merklePathIndices[i] * (1 - merklePathIndices[i]) === 0;
-
-        component pathHasher = Poseidon(2);
-        signal left <== merklePathIndices[i] * (merklePathElements[i] - currentHash[i]) + currentHash[i];
-        signal right <== merklePathIndices[i] * (currentHash[i] - merklePathElements[i]) + merklePathElements[i];
-
-        pathHasher.inputs[0] <== left;
-        pathHasher.inputs[1] <== right;
-        currentHash[i + 1] <== pathHasher.out;
+        left[i] <== level[i] + merklePathIndices[i] * (merklePathElements[i] - level[i]);
+        right[i] <== merklePathElements[i] + merklePathIndices[i] * (level[i] - merklePathElements[i]);
+        level[i + 1] <== Poseidon(2)([left[i], right[i]]);
     }
+    level[merkleDepth] === panelMerkleRoot;
 
-    currentHash[merkleTreeDepth] === panelMerkleRoot;
-
-    // ==========================================
-    // 8. NULLIFIER DERIVATION WITH DOMAIN SEPARATION
-    // ==========================================
-    // Nullifier binds seatId, epoch, chainId, and verifyingContract to prevent replay across chains
-    component nullifierHasher = Poseidon(5);
-    nullifierHasher.inputs[0] <== seatId;
-    nullifierHasher.inputs[1] <== electionEpoch;
-    nullifierHasher.inputs[2] <== dkimPubkeyHash;
-    nullifierHasher.inputs[3] <== chainId;
-    nullifierHasher.inputs[4] <== verifyingContract;
-
-    seatNullifier <== nullifierHasher.out;
+    // 6. Nullifier
+    seatNullifier <== Poseidon(5)([seatId, coiFlag, electionEpoch, chainId, verifyingContract]);
 }
 
-// Default Groth16 circuit instantiation
-component main {public [panelMerkleRoot, dkimPubkeyHash, voterPubkey, seatId, coiFlag, electionEpoch, chainId, verifyingContract]} =
-    ScientificVoteEmailBallotVerifier(1024, 2048, 9);
+component main {public [panelMerkleRoot, dkimPubkeyHash, voterPubkey, publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract]} =
+    ScientificVoteEmailBallot(1024, 121, 17, 10, 64, 128);
