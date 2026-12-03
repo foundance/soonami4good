@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "../contracts/IGroth16Verifier.sol";
+import "../contracts/PanelRegistry.sol";
+import "./fixtures/DevSetupGroth16Verifier.sol";
+import "./fixtures/DevE2EFixture.sol";
+
+interface VmE2E {
+    function warp(uint256) external;
+    function etch(address, bytes calldata) external;
+}
+
+contract MockP256AlwaysOk {
+    fallback(bytes calldata) external returns (bytes memory) { return abi.encode(uint256(1)); }
+}
+
+/**
+ * End-to-end: a REAL Groth16 proof produced by the compiled circuit (circuits/scripts/dev-e2e.js)
+ * is verified by a snarkjs-exported verifier through PanelRegistry.claimAndCastBallot.
+ * The zkey is a DEV-ONLY single-contributor setup; this proves the pipeline and the public-signal
+ * layout, not the security of any ceremony. P-256 is mocked (no RIP-7212 precompile on this EVM).
+ */
+contract EndToEndProofTest {
+    VmE2E constant vm = VmE2E(address(uint160(uint256(keccak256("hevm cheat code")))));
+    address constant TREASURY = address(0xCAFE);
+
+    DevSetupGroth16Verifier verifier;
+    PanelRegistry registry;
+
+    function setUp() public {
+        vm.warp(1_700_000_000);
+        verifier = new DevSetupGroth16Verifier();          // nonce 1
+        uint256[] memory dkim = new uint256[](1);
+        dkim[0] = DevE2EFixture.DKIM_HASH;
+        registry = new PanelRegistry(                        // nonce 2
+            DevE2EFixture.PANEL_ROOT, DevE2EFixture.EPOCH, 1_800_000_000, address(verifier), TREASURY, dkim
+        );
+        require(address(registry) == DevE2EFixture.EXPECTED_REGISTRY, "registry address differs from proof binding");
+        vm.etch(address(0x0100), address(new MockP256AlwaysOk()).code);
+    }
+
+    function _cast(uint256[12] memory s) internal returns (bool ok, bytes4 sel) {
+        (uint256[2] memory a, uint256[2][2] memory b, uint256[2] memory c) = DevE2EFixture.proof();
+        try registry.claimAndCastBallot(a, b, c, s, DevE2EFixture.voterPubkey(), keccak256("ballot"), bytes32(uint256(1)), bytes32(uint256(1))) {
+            return (true, bytes4(0));
+        } catch (bytes memory reason) {
+            assembly { sel := mload(add(reason, 0x20)) }
+            return (false, sel);
+        }
+    }
+
+    function test_RealProofVerifiesDirectly() public view {
+        (uint256[2] memory a, uint256[2][2] memory b, uint256[2] memory c) = DevE2EFixture.proof();
+        require(verifier.verifyProof(a, b, c, DevE2EFixture.publicSignals()), "real proof must verify");
+    }
+
+    function test_RealProofCastsBallotOnce() public {
+        uint256[12] memory s = DevE2EFixture.publicSignals();
+        (bool ok,) = _cast(s);
+        require(ok, "claim with real proof should succeed");
+        require(registry.isNullifierSpent(s[PublicSignals.SEAT_NULLIFIER]), "nullifier spent");
+        require(registry.isCohortSeatClaimed(0, s[PublicSignals.PUBLIC_SEAT_ID]), "seat claimed");
+        (bool again, bytes4 sel) = _cast(s);
+        require(!again && sel == PanelRegistry.NullifierAlreadySpent.selector, "replay must fail");
+    }
+
+    function test_TamperedSignalsAreRejectedByTheProof() public {
+        // Change a signal that passes every contract-level check, so only the pairing can catch it.
+        uint256[12] memory s = DevE2EFixture.publicSignals();
+        s[PublicSignals.SEAT_NULLIFIER] ^= 1;  // attacker-chosen nullifier
+        (bool ok, bytes4 sel) = _cast(s);
+        require(!ok && sel == PanelRegistry.InvalidGroth16Proof.selector, "forged nullifier must fail the proof");
+
+        s = DevE2EFixture.publicSignals();
+        s[PublicSignals.PUBLIC_SEAT_ID] = 0;   // try to go anonymous without the voter's authorisation
+        (ok, sel) = _cast(s);
+        require(!ok && sel == PanelRegistry.InvalidGroth16Proof.selector, "changed seat must fail the proof");
+    }
+}

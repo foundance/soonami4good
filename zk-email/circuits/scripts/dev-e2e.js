@@ -88,4 +88,7 @@ ${pub.map((x, i) => `        s[${i}] = ${u(x)};`).join("\n")}
 `;
 const out = path.resolve(root, "..", "test", "fixtures", "DevE2EFixture.sol");
 fs.writeFileSync(out, sol);
-console.log("proof verified in JS; wrote", out, "registry", REGISTRY);
+// Activate the Foundry end-to-end test now that its fixtures exist.
+const tmpl = path.resolve(root, "..", "test", "fixtures", "EndToEndProof.t.sol.template");
+fs.copyFileSync(tmpl, path.resolve(root, "..", "test", "EndToEndProof.t.sol"));
+console.log("proof verified in JS; wrote", out, "registry", REGISTRY, "; run `forge test --match-contract EndToEnd` in zk-email/");
