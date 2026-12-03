@@ -1,1 +1,43 @@
+# Owner-local reference material (large zips, research, backups)
 external
+
+# Secrets / local env (keep *.env.example tracked)
+.env
+.env.*
+!.env.example
+**/.dev.vars
+*.pem
+*.key
+credentials*.json
+
+# Foundry
+out/
+cache/
+broadcast/
+**/out/
+**/cache/
+**/broadcast/
+lib/
+
+# Node
+node_modules/
+**/node_modules/
+
+# Rust
+target/
+**/target/
+
+# Cloudflare wrangler local state
+.wrangler/
+**/.wrangler/
+
+# Circuit build artifacts (large; publish via release/IPFS, not git)
+*.ptau
+*.zkey
+*.r1cs
+*.wasm
+*.sym
+**/build/
+
+# Archives
+*.zip

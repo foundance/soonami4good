@@ -8,7 +8,7 @@ While approximately 85–90% of global research universities employ DKIM-complia
 3. **Mailing Relay Incompatibilities:** Mail list relays often alter the `Subject:` header or reformat body whitespace, invalidating DKIM hashes.
 
 Manual administrative approvals are unacceptable as they violate the protocol invariant:
-> *"No salaried staff, by design. A project that needs employees to survive has an operator — which is the thing we are trying not to be."*
+> *"No salaried staff, by design. A project that needs employees to survive has an operator ,  which is the thing we are trying not to be."*
 
 ---
 

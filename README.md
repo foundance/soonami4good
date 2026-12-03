@@ -12,6 +12,7 @@ An audited, non-custodial decentralized epistemic governance protocol and ZK-Ema
   * Panel Registry & Ballot Box: [PanelRegistry.sol](./zk-email/contracts/PanelRegistry.sol)
 * **Full Architectural Documentation:** [docs/README.md](./docs/README.md)
 * **Docs:** [docs](./documentation)
+* **Scientific Selection Algorithm (`rationalprocess`):** [foundance/rationalprocess](https://github.com/foundance/rationalprocess) — topic-specific author ranking & panel selection methodology aligned with this ZK-circuit.
 
 ---
 

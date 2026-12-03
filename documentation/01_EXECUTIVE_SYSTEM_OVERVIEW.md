@@ -19,7 +19,7 @@ Traditional opinion polls and corporate surveys suffer from three critical flaws
 
 The **2026 AI Scientific Vote** provides a mathematically verifiable alternative: a **zero-custody, decentralized deliberation platform** that gathers rigorous positions and qualitative rationales from the world's leading AI researchers, industry practitioners, and the general public.
 
-Every vote is sealed on the voter's local device, proven using **zero-knowledge cryptography (Groth16)**, verified against **cryptographic institutional email signatures (DKIM)**, and permanently auditable on the blockchain—**without any server ever learning the voter's identity, email address, or private key.**
+Every vote is sealed on the voter's local device, proven using **zero-knowledge cryptography (Groth16)**, verified against **cryptographic institutional email signatures (DKIM)**, and permanently auditable on the blockchain, **without any server ever learning the voter's identity, email address, or private key.**
 
 ```
 +----------------------------------------------------------------------------------------------------+

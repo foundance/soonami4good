@@ -102,7 +102,7 @@ You **do NOT need Pinata, Infura IPFS, Filebase, or any commercial paid pinning 
 | **Domains** | ENS `rationalprocess.eth` (5-Year Registration) | $40.00 | $0 | $8.00 / yr |
 | **Smart Contracts** | CREATE2 Deployment Gas (Sepolia + Mainnet) | ~$120.00 | $0 | $120.00 |
 | **Gas Subsidies** | Gas sponsorship for 300 academic ballots | ~$2,800.00 | $0 | $2,800.00 |
-| **Subtotal (Infrastructure Only)** | — | **$2,960.00** | **$20.00** | **$3,217.00** |
+| **Subtotal (Infrastructure Only)** | ,  | **$2,960.00** | **$20.00** | **$3,217.00** |
 | **Security Audit** | AuditOne Circuit & Contract Verification Bounty | $30,000.00 | $0 | $30,000.00 |
 | **TOTAL REQUEST** | Funded from Rethink Vault Yield | **$32,960.00** | **$20.00** | **$33,217.00** |
 

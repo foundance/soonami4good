@@ -37,7 +37,7 @@ Welcome to the official documentation suite for the **2026 AI Scientific Vote** 
   2. Proceed to [02_INFRASTRUCTURE_AND_BUDGET_BLUEPRINT.md](file:///d:/workspace/dapp/zk-circuit/documentation/02_INFRASTRUCTURE_AND_BUDGET_BLUEPRINT.md) for the account requisition matrix, annual financial projections, and the Gnosis Safe 3-of-5 treasury governance model.
 
 * **For Developers, DevOps, & Security Auditors:**
-  1. Start with [03_ENGINEERING_DEPLOYMENT_GUIDE.md](file:///d:/workspace/dapp/zk-circuit/documentation/03_ENGINEERING_DEPLOYMENT_GUIDE.md) to review the three deployment routes—starting from **Route 1: 100% Self-Sovereign (Kubo IPFS + local relayer + zero SaaS)**—and step-by-step contract deployment.
+  1. Start with [03_ENGINEERING_DEPLOYMENT_GUIDE.md](file:///d:/workspace/dapp/zk-circuit/documentation/03_ENGINEERING_DEPLOYMENT_GUIDE.md) to review the three deployment routes, starting from **Route 1: 100% Self-Sovereign (Kubo IPFS + local relayer + zero SaaS)**, and step-by-step contract deployment.
   2. Proceed to [04_VERIFICATION_TESTING_AND_OPERATIONS_MANUAL.md](file:///d:/workspace/dapp/zk-circuit/documentation/04_VERIFICATION_TESTING_AND_OPERATIONS_MANUAL.md) for automated test commands, cryptographic security invariants, pre-flight checklists, and live monitoring runbooks.
 
 ---

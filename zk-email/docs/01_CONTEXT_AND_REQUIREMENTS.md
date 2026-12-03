@@ -2,7 +2,7 @@
 
 ## 1. Project Background & Epistemic Governance Model
 
-The **Scientific Vote** (codenamed **zk-cirket**) is a decentralized epistemic protocol engineered under the `soonami4good` initiative. Its core mandate is rebuilding how human society establishes informed consensus on consequential technological and existential questions—beginning with **Artificial Intelligence (AI)** in the October 2026 ballot.
+The **Scientific Vote** (codenamed **zk-cirket**) is a decentralized epistemic protocol engineered under the `soonami4good` initiative. Its core mandate is rebuilding how human society establishes informed consensus on consequential technological and existential questions, beginning with **Artificial Intelligence (AI)** in the October 2026 ballot.
 
 Unlike conventional polling mechanisms that collapse disparate constituencies into a single manipulated average, the Scientific Vote formalizes three sovereign, unweighted publics published in parallel:
 1. **Vote 1 (The Scientific Panel):** Exactly 300 domain specialists chosen by a reproducible, published algorithm (Simon's Condorcet-consistent selection) from open bibliometric data (OpenAlex). Candidates must have **no financial involvement** in the commercial sector being evaluated.
@@ -45,7 +45,7 @@ In disciplines such as Climate science, identifying 300 preeminent academics wit
 
 ### 3.2 Hyperauthorship & Fast Knowledge Decay
 As codified in `Scientific Vote Ballot.html`:
-> *"Hyperauthorship makes this the hardest field to rank, and the fastest-moving — what someone published five years ago says least about what they know now."*
+> *"Hyperauthorship makes this the hardest field to rank, and the fastest-moving ,  what someone published five years ago says least about what they know now."*
 
 To maintain ranking legitimacy:
 1. **Fractional Author Weighting:** Author credit on large-scale collaborations decays non-linearly:

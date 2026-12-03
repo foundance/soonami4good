@@ -32,7 +32,7 @@ The Scientific Vote protocol operationalizes a decentralized, reproducible epist
 Slide 10 establishes the non-negotiable security invariant:
 > *"Claimed, not assigned: Each scientist proves control of their institutional address by zero-knowledge proof. We never hold a secret that would let us claim a seat for them."*
 
-Conventional Web2 email verification ("magic links") violates this invariant because the entity generating the random authentication nonce (`?token=xyz`) retains unilateral authority to forge claims. Standard Web3 ZK-email architectures demand that academic panellists manually export `.eml` raw files and execute high-latency browser-based provers—resulting in prohibitive onboarding friction.
+Conventional Web2 email verification ("magic links") violates this invariant because the entity generating the random authentication nonce (`?token=xyz`) retains unilateral authority to forge claims. Standard Web3 ZK-email architectures demand that academic panellists manually export `.eml` raw files and execute high-latency browser-based provers, resulting in prohibitive onboarding friction.
 
 The **Zero-Secret `mailto:` Challenge + Outbound DKIM Proof** resolves both constraints by pairing ephemeral in-browser public keys (`pk`) with outgoing university DKIM signatures.
 
@@ -49,7 +49,7 @@ In Climate science, establishing a 300-researcher panel without fossil-fuel or c
 
 ### 2.2 Hyperauthorship & Fast Knowledge Decay
 As noted in `Scientific Vote Ballot.html`:
-> *"Hyperauthorship makes this the hardest field to rank, and the fastest-moving — what someone published five years ago says least about what they know now."*
+> *"Hyperauthorship makes this the hardest field to rank, and the fastest-moving ,  what someone published five years ago says least about what they know now."*
 
 To counteract citation inflation and multi-hundred-author conference papers:
 1. **Fractional Author Attribution:** Author weight $W_a$ in paper $P$ is normalized by total author count $N_{\text{auth}}$ with an exponent penalizing massive consortia: $W_a = \frac{1}{(N_{\text{auth}})^{\gamma}}$ where $\gamma = 0.65$.
