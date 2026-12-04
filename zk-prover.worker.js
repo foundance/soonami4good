@@ -13,12 +13,13 @@
  * Messages out:
  *   { type: "PROGRESS", percent, stage, text }
  *   { type: "SUCCESS", simulated: false, elapsedMs, data: { proof, publicSignals } }
- *   { type: "SUCCESS", simulated: true,  elapsedMs, data: { ... } }   DEMO ONLY, see below
+ *   { type: "SUCCESS", simulated: true,  elapsedMs, data: { proof: null, publicSignals: null } }   DEMO ONLY
  *   { type: "ERROR", error }
  *
  * Honesty rule: without real artifacts this worker CANNOT prove anything. It only returns a
  * clearly flagged `simulated: true` result when the caller explicitly sets allowSimulation
- * (demo builds). Simulated output is random and will be rejected by any real verifier.
+ * (demo builds). Simulated output carries no proof, no public signals and no nullifier, and the app's
+ * proof gate (zk-email/client/src/proof-gate.js) never lets it seal a ballot.
  */
 
 function progress(percent, stage, text) {
@@ -41,15 +42,11 @@ async function realProve(artifacts, input) {
   return { proof, publicSignals };
 }
 
+// A simulated result carries no proof points, no public signals and no nullifier: nothing in it can be
+// mistaken for, or published as, a proof. The app's gate (zk-email/client/src/proof-gate.js) reports it
+// as proof_status "simulated" and never lets it seal a ballot.
 function simulate(payload) {
-  const randHex = (n = 32) =>
-    Array.from(crypto.getRandomValues(new Uint8Array(n))).map(b => b.toString(16).padStart(2, "0")).join("");
-  return {
-    proof: { a: ["0x" + randHex(), "0x" + randHex()], b: [["0x" + randHex(), "0x" + randHex()], ["0x" + randHex(), "0x" + randHex()]], c: ["0x" + randHex(), "0x" + randHex()] },
-    publicSignals: null, // caller builds a display-only layout
-    nullifier: "0x" + randHex(),
-    lane: payload.chosenLane,
-  };
+  return { proof: null, publicSignals: null, lane: payload.chosenLane };
 }
 
 self.onmessage = async function (e) {
