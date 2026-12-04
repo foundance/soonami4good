@@ -41,7 +41,7 @@ library PublicSignals {
     uint256 internal constant VOTER_PK_X_LO = 4;       // P-256 pubkey X & (2^128-1)
     uint256 internal constant VOTER_PK_Y_HI = 5;
     uint256 internal constant VOTER_PK_Y_LO = 6;
-    uint256 internal constant PUBLIC_SEAT_ID = 7;      // seat number within its lane (1..300) if named, 0 if anonymous
+    uint256 internal constant PUBLIC_SEAT_ID = 7;      // seat number within its lane (1..511) if named, 0 if anonymous
     uint256 internal constant COI_FLAG = 8;            // 0 = Vote 1 (scientific), 1 = Vote 2 (stakeholder)
     uint256 internal constant ELECTION_EPOCH = 9;
     uint256 internal constant CHAIN_ID = 10;

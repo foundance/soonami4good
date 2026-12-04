@@ -32,7 +32,11 @@ contract PanelRegistry {
     // Constants & Immutables
     // -------------------------------------------------------------
     string public constant PANEL_ID = "ai-2026-q4";
-    uint256 public constant MAX_PANEL_SEATS = 300;
+    /// @notice Largest seat number per lane = 2^(panel tree depth - 1) - 1. The circuit's depth-10 panel tree
+    ///         puts a seat at leaf index coiFlag * 512 + seatId and constrains 1 <= seatId < 512, so 511 is the
+    ///         full lane capacity. Invitee lists may exceed 300; more than 511 seats per lane needs a deeper tree,
+    ///         which is a circuit change and a new trusted setup. Also caps the scientific ballot count.
+    uint256 public constant MAX_PANEL_SEATS = 511;
 
     /// @notice RIP-7212 secp256r1 (P-256) precompile address
     address internal constant P256_PRECOMPILE = address(0x0100);
@@ -75,7 +79,7 @@ contract PanelRegistry {
     /// @notice Nullifier double-claim tracking: nullifier => isSpent (SV-03)
     mapping(uint256 => bool) public isNullifierSpent;
 
-    /// @notice Cohort-separated seat claim tracking: coiFlag (0 or 1) => publicSeatId (1..300) => isClaimed (SV-04, SV-17)
+    /// @notice Cohort-separated seat claim tracking: coiFlag (0 or 1) => publicSeatId (1..MAX_PANEL_SEATS) => isClaimed (SV-04, SV-17)
     mapping(uint8 => mapping(uint256 => bool)) public isCohortSeatClaimed;
 
     /// @notice Recorded ballot hashes indexed by nullifier (preserves anonymity when publicSeatId == 0, SV-06)
@@ -120,7 +124,7 @@ contract PanelRegistry {
 
     event SeatClaimedAndBallotCast(
         uint256 indexed nullifier,
-        uint256 indexed publicSeatId, // 1..300 if named, 0 if anonymous (#anon toggle)
+        uint256 indexed publicSeatId, // 1..MAX_PANEL_SEATS if named, 0 if anonymous (#anon toggle)
         uint8 coiFlag,
         bytes32 indexed ballotHash,
         bytes voterPubkey,
@@ -222,7 +226,7 @@ contract PanelRegistry {
         // casting to uint8 is safe because the flag is <= 1
         uint8 coiFlag = uint8(publicInputs[PublicSignals.COI_FLAG]);
 
-        // SV-12: Enforce 300-seat cap for Vote 1 Scientific cohort
+        // SV-12: cap the Vote 1 scientific ballot count at the lane capacity (MAX_PANEL_SEATS)
         if (coiFlag == 0 && totalScientificBallots >= MAX_PANEL_SEATS) {
             revert ScientificSeatCapReached();
         }

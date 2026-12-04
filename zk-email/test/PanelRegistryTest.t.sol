@@ -128,7 +128,7 @@ contract PanelRegistryUnitTest {
         require(registry.isValidDkimKeyRoot(DKIM_ROOT), "dkim root");
         require(registry.isValidDkimKeyHash(DKIM_HASH), "dkim hash");
         require(!registry.isValidDkimKeyHash(DKIM_ROOT) && !registry.isValidDkimKeyRoot(DKIM_HASH), "lists are separate");
-        require(registry.MAX_PANEL_SEATS() == 300, "seats");
+        require(registry.MAX_PANEL_SEATS() == 511, "seats = lane capacity of the depth-10 panel tree");
         require(N_PUBLIC_SIGNALS == 12, "signal count");
     }
 
@@ -255,7 +255,39 @@ contract PanelRegistryUnitTest {
     }
 
     function test_RevertOnInvalidSeatIdBounds() public {
-        _expectRevert(_inputs(301, 0, 1), PanelRegistry.InvalidSeatIdBounds.selector);
+        // 512 is outside the depth-10 panel tree (leaf index coiFlag * 512 + seatId).
+        _expectRevert(_inputs(512, 0, 1), PanelRegistry.InvalidSeatIdBounds.selector);
+        _expectRevert(_inputs(512, 1, 2), PanelRegistry.InvalidSeatIdBounds.selector);
+        _expectRevert(_inputs(type(uint256).max, 0, 3), PanelRegistry.InvalidSeatIdBounds.selector);
+    }
+
+    /// Invitee lists may exceed 300 (owner decision, 2026-12-04): named ballots for seats 301..511 are
+    /// accepted in both lanes. No circuit change: the circuit already allows 1 <= seatId < 512.
+    function test_NamedSeatsAbove300UpToLaneCapacity() public {
+        _enableP256();
+        (bool ok,) = _cast(_inputs(301, 0, 5001), bytes32(uint256(1)), bytes32(uint256(1)));
+        require(ok, "seat 301 (lane 0) should be accepted");
+        (ok,) = _cast(_inputs(511, 0, 5002), bytes32(uint256(1)), bytes32(uint256(1)));
+        require(ok, "seat 511 (lane 0) should be accepted");
+        (ok,) = _cast(_inputs(511, 1, 5003), bytes32(uint256(1)), bytes32(uint256(1)));
+        require(ok, "seat 511 (lane 1) should be accepted");
+        require(registry.isCohortSeatClaimed(0, 511) && registry.isCohortSeatClaimed(1, 511), "seats claimed per lane");
+        _expectRevert(_inputs(511, 0, 5004), PanelRegistry.SeatAlreadyClaimed.selector);
+    }
+
+    /// The scientific ballot count is capped at the lane capacity (511), not at 300.
+    function test_ScientificBallotCapIsLaneCapacity() public {
+        _enableP256();
+        uint256 cap = registry.MAX_PANEL_SEATS();
+        for (uint256 i = 0; i < cap; i++) {
+            (bool ok,) = _cast(_inputs(0, 0, 100_000 + i), bytes32(uint256(1)), bytes32(uint256(1)));
+            require(ok, "anonymous lane-0 ballot within the cap should succeed");
+        }
+        require(registry.totalScientificBallots() == cap, "scientific counter at cap");
+        _expectRevert(_inputs(0, 0, 100_000 + cap), PanelRegistry.ScientificSeatCapReached.selector);
+        // The stakeholder lane is not affected by the scientific cap.
+        (bool ok2,) = _cast(_inputs(0, 1, 200_000), bytes32(uint256(1)), bytes32(uint256(1)));
+        require(ok2, "stakeholder ballot after the scientific cap should succeed");
     }
 
     function test_RevertOnInvalidCoiFlag() public {
