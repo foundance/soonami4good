@@ -42,7 +42,7 @@ contract PanelRegistryUnitTest {
     uint256 constant EPOCH = 202610;
     uint256 constant VOTING_CLOSES = 1794355199; // 2026-11-10
     address constant TREASURY = address(0xCAFE);
-    uint256 constant DKIM_HASH = 0x0028ab7104e931fa02c5e8011244e8bd7198c21a4f;
+    uint256 constant DKIM_ROOT = 0x0028ab7104e931fa02c5e8011244e8bd7198c21a4f; // DKIM key-set root
 
     uint256 constant P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551;
     uint256 constant P256_HALF_N = 0x7FFFFFFF800000007FFFFFFFFFFFFFFFDE737D56D38BCF4279DCE5617E3192A8;
@@ -54,26 +54,34 @@ contract PanelRegistryUnitTest {
     function setUp() public {
         vm.warp(1_700_000_000);
         verifier = new MockVerifier();
-        uint256[] memory dkimHashes = new uint256[](1);
-        dkimHashes[0] = DKIM_HASH;
-        registry = new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(verifier), TREASURY, dkimHashes);
+        uint256[] memory dkimRoots = new uint256[](1);
+        dkimRoots[0] = DKIM_ROOT;
+        registry = new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(verifier), TREASURY, dkimRoots);
     }
 
     // ---------------------------------------------------------------- helpers
 
     function _pubkey() internal pure returns (bytes memory pk) {
+        return _pubkey(0);
+    }
+
+    /// Distinct 65-byte uncompressed keys per seed (format only; P-256 is mocked in these tests).
+    function _pubkey(uint8 seed) internal pure returns (bytes memory pk) {
         pk = new bytes(65);
         pk[0] = 0x04;
-        for (uint256 i = 1; i <= 64; i++) pk[i] = bytes1(uint8(i));
+        for (uint256 i = 1; i <= 64; i++) pk[i] = bytes1(uint8(i) ^ seed);
     }
 
     function _inputs(uint256 seat, uint256 coi, uint256 nullifier) internal view returns (uint256[12] memory s) {
-        bytes memory pk = _pubkey();
+        return _inputs(seat, coi, nullifier, _pubkey());
+    }
+
+    function _inputs(uint256 seat, uint256 coi, uint256 nullifier, bytes memory pk) internal view returns (uint256[12] memory s) {
         uint256 x; uint256 y;
         assembly { x := mload(add(pk, 33)) y := mload(add(pk, 65)) }
-        s[PublicSignals.SEAT_NULLIFIER] = nullifier;
+        s[PublicSignals.NULLIFIER] = nullifier;
         s[PublicSignals.PANEL_MERKLE_ROOT] = PANEL_ROOT;
-        s[PublicSignals.DKIM_PUBKEY_HASH] = DKIM_HASH;
+        s[PublicSignals.DKIM_KEY_ROOT] = DKIM_ROOT;
         s[PublicSignals.VOTER_PK_X_HI] = x >> 128;
         s[PublicSignals.VOTER_PK_X_LO] = x & type(uint128).max;
         s[PublicSignals.VOTER_PK_Y_HI] = y >> 128;
@@ -86,7 +94,11 @@ contract PanelRegistryUnitTest {
     }
 
     function _cast(uint256[12] memory s, bytes32 r, bytes32 sg) internal returns (bool ok, bytes4 sel) {
-        try registry.claimAndCastBallot(a, b, c, s, _pubkey(), keccak256("ballot"), r, sg) {
+        return _cast(s, _pubkey(), r, sg);
+    }
+
+    function _cast(uint256[12] memory s, bytes memory pk, bytes32 r, bytes32 sg) internal returns (bool ok, bytes4 sel) {
+        try registry.claimAndCastBallot(a, b, c, s, pk, keccak256("ballot"), r, sg) {
             return (true, bytes4(0));
         } catch (bytes memory reason) {
             assembly { sel := mload(add(reason, 0x20)) }
@@ -109,7 +121,7 @@ contract PanelRegistryUnitTest {
     function test_ConstantsAndSetup() public view {
         require(registry.panelMerkleRoot() == PANEL_ROOT, "root");
         require(registry.electionEpoch() == EPOCH, "epoch");
-        require(registry.isValidDkimKeyHash(DKIM_HASH), "dkim");
+        require(registry.isValidDkimKeyRoot(DKIM_ROOT), "dkim");
         require(registry.MAX_PANEL_SEATS() == 300, "seats");
         require(N_PUBLIC_SIGNALS == 12, "signal count");
     }
@@ -179,10 +191,34 @@ contract PanelRegistryUnitTest {
         _expectRevert(s, PanelRegistry.InvalidContractBinding.selector);
     }
 
-    function test_RevertOnUnregisteredDkim() public {
+    function test_RevertOnUnregisteredDkimKeyRoot() public {
         uint256[12] memory s = _inputs(42, 0, 1);
-        s[PublicSignals.DKIM_PUBKEY_HASH] = 777;
-        _expectRevert(s, PanelRegistry.UnregisteredDkimKeyHash.selector);
+        s[PublicSignals.DKIM_KEY_ROOT] = 777;
+        _expectRevert(s, PanelRegistry.UnregisteredDkimKeyRoot.selector);
+    }
+
+    function test_DkimKeyRootRotationBySafe() public {
+        _enableP256();
+        uint256 newRoot = 0xD1C;
+        uint256[] memory roots = new uint256[](1);
+        roots[0] = newRoot;
+
+        try registry.setDkimKeyRoots(roots, true) { revert("non-safe must not set roots"); } catch {}
+
+        uint256[12] memory s = _inputs(0, 0, 2001);
+        s[PublicSignals.DKIM_KEY_ROOT] = newRoot;
+        _expectRevert(s, PanelRegistry.UnregisteredDkimKeyRoot.selector);
+
+        vm.prank(TREASURY);
+        registry.setDkimKeyRoots(roots, true);
+        (bool ok,) = _cast(s, bytes32(uint256(1)), bytes32(uint256(1)));
+        require(ok, "ballot under the newly approved key-set root should succeed");
+
+        // Revoking the old root (e.g. a compromised key) stops ballots proven against it.
+        roots[0] = DKIM_ROOT;
+        vm.prank(TREASURY);
+        registry.setDkimKeyRoots(roots, false);
+        _expectRevert(_inputs(0, 0, 2002), PanelRegistry.UnregisteredDkimKeyRoot.selector);
     }
 
     function test_RevertOnInvalidSeatIdBounds() public {
@@ -244,6 +280,33 @@ contract PanelRegistryUnitTest {
         (ok,) = _cast(_inputs(0, 0, 1004), bytes32(uint256(1)), bytes32(uint256(1)));
         require(ok, "anonymous claim should succeed");
         require(!registry.isCohortSeatClaimed(0, 0), "seat 0 never claimed");
+    }
+
+    /// SV-20 double-vote check, contract side. The circuit gives an enrolled voter the same nullifier
+    /// for a named and an anonymous claim, whatever voter key they use
+    /// (circuits/test/circuit.test.js "(b) one voter always gets the same nullifier"). The registry
+    /// must then reject the second ballot, in either order.
+    function test_SameVoterCannotVoteTwiceAcrossNamedAndAnonymous() public {
+        _enableP256();
+        uint256 voterNullifier = 0xA11CE;
+        (bool ok,) = _cast(_inputs(0, 0, voterNullifier, _pubkey(1)), _pubkey(1), bytes32(uint256(1)), bytes32(uint256(1)));
+        require(ok, "anonymous ballot should succeed");
+
+        bytes4 sel;
+        (ok, sel) = _cast(_inputs(42, 0, voterNullifier, _pubkey(2)), _pubkey(2), bytes32(uint256(1)), bytes32(uint256(1)));
+        require(!ok && sel == PanelRegistry.NullifierAlreadySpent.selector, "named ballot by the same voter must fail");
+        require(!registry.isCohortSeatClaimed(0, 42), "rejected ballot must not claim the seat");
+
+        (ok, sel) = _cast(_inputs(0, 0, voterNullifier, _pubkey(3)), _pubkey(3), bytes32(uint256(1)), bytes32(uint256(1)));
+        require(!ok && sel == PanelRegistry.NullifierAlreadySpent.selector, "second anonymous ballot must fail");
+
+        // Named first, then anonymous, for another voter.
+        uint256 otherNullifier = 0xB0B;
+        (ok,) = _cast(_inputs(43, 0, otherNullifier, _pubkey(4)), _pubkey(4), bytes32(uint256(1)), bytes32(uint256(1)));
+        require(ok, "named ballot should succeed");
+        (ok, sel) = _cast(_inputs(0, 0, otherNullifier, _pubkey(5)), _pubkey(5), bytes32(uint256(1)), bytes32(uint256(1)));
+        require(!ok && sel == PanelRegistry.NullifierAlreadySpent.selector, "anonymous ballot after a named one must fail");
+        require(registry.totalBallotsCast() == 2 && registry.totalScientificBallots() == 2, "exactly two ballots counted");
     }
 
     function test_VotingWindowAndPause() public {

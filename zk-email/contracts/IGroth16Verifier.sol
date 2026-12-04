@@ -27,14 +27,19 @@ interface IGroth16Verifier {
  *         circuits/circom/email_ballot_verifier.circom and with the browser prover.
  */
 library PublicSignals {
-    uint256 internal constant SEAT_NULLIFIER = 0;      // output: Poseidon(seatId, epoch, chainId, contract)
+    /// output. Enrolled seat: Poseidon(2, voterSecret, coiFlag, epoch, chainId, contract), unlinkable
+    /// to the seat without the voter secret. Seat that did not enrol (named ballots only):
+    /// Poseidon(3, seatId, coiFlag, epoch, chainId, contract). One per voter, lane and election.
+    uint256 internal constant NULLIFIER = 0;
     uint256 internal constant PANEL_MERKLE_ROOT = 1;
-    uint256 internal constant DKIM_PUBKEY_HASH = 2;    // zk-email PoseidonLarge(modulus limbs)
+    /// Root of the allow-listed DKIM key set (Poseidon tree of PoseidonLarge(modulus limbs)).
+    /// The key actually used stays private, so it cannot reveal the voter's institution.
+    uint256 internal constant DKIM_KEY_ROOT = 2;
     uint256 internal constant VOTER_PK_X_HI = 3;       // P-256 pubkey X >> 128
     uint256 internal constant VOTER_PK_X_LO = 4;       // P-256 pubkey X & (2^128-1)
     uint256 internal constant VOTER_PK_Y_HI = 5;
     uint256 internal constant VOTER_PK_Y_LO = 6;
-    uint256 internal constant PUBLIC_SEAT_ID = 7;      // 1..300 if named, 0 if anonymous
+    uint256 internal constant PUBLIC_SEAT_ID = 7;      // seat number within its lane (1..300) if named, 0 if anonymous
     uint256 internal constant COI_FLAG = 8;            // 0 = Vote 1 (scientific), 1 = Vote 2 (stakeholder)
     uint256 internal constant ELECTION_EPOCH = 9;
     uint256 internal constant CHAIN_ID = 10;

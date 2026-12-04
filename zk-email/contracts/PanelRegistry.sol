@@ -21,6 +21,10 @@ interface IP256Verifier {
  *   SV-17 – Separates Vote 1 (coiFlag == 0) named seat claims from Vote 2 (coiFlag == 1) so Stakeholders cannot lock out Scientists
  *   SV-19 – Public-signal layout aligned with the circuit (12 signals, snarkjs order, see PublicSignals);
  *           chainId and verifyingContract are now checked on-chain; placeholder verifiers are refused.
+ *   SV-20 - Anonymous ballots were linkable to their seat (public-data nullifier, public DKIM key hash).
+ *           The nullifier now derives from an enrolled voter secret, and the DKIM key is proven to be in
+ *           a Safe-approved key set whose root (not the key) is public. See
+ *           docs/10_ANONYMITY_AND_ENROLLMENT.md.
  */
 contract PanelRegistry {
     // -------------------------------------------------------------
@@ -40,7 +44,7 @@ contract PanelRegistry {
     bytes32 internal constant BALLOT_DOMAIN_PREFIX = keccak256("PanelRegistry.BallotVote.v1");
 
     uint256 public immutable electionEpoch;   // e.g., 202610
-    uint256 public immutable panelMerkleRoot; // Poseidon root of Simon's 300 AI scientists
+    uint256 public immutable panelMerkleRoot; // final panel list after enrolment: leaf at coiFlag * 512 + seatId = Poseidon(seatId, coiFlag, addrHash, idCommitment)
     uint256 public immutable votingClosesAt;  // e.g., 2026-11-10 23:59:59 UTC (1794355199)
     IGroth16Verifier public immutable verifier;
     address public immutable safeTreasury;
@@ -58,10 +62,12 @@ contract PanelRegistry {
     /// @notice Optional software-based P-256 fallback verifier for L1 Mainnet (SV-10, SV-16)
     address public p256FallbackVerifier;
 
-    /// @notice Whitelisted Poseidon hashes of DNSSEC-verified institutional & ORCID DKIM RSA moduli (SV-07)
-    mapping(uint256 => bool) public isValidDkimKeyHash;
+    /// @notice Allow-listed DKIM key-set roots (SV-07, SV-20). Each root commits to a sorted Poseidon
+    ///         tree of PoseidonLarge hashes of DNSSEC-verified institutional DKIM RSA moduli. The proof
+    ///         shows the signing key is in the set without revealing which key (institution) it is.
+    mapping(uint256 => bool) public isValidDkimKeyRoot;
 
-    /// @notice Nullifier double-claim tracking: seatNullifier => isSpent (SV-03)
+    /// @notice Nullifier double-claim tracking: nullifier => isSpent (SV-03)
     mapping(uint256 => bool) public isNullifierSpent;
 
     /// @notice Cohort-separated seat claim tracking: coiFlag (0 or 1) => publicSeatId (1..300) => isClaimed (SV-04, SV-17)
@@ -82,7 +88,7 @@ contract PanelRegistry {
     error VotingWindowClosed();
     error InvalidMerkleRoot();
     error InvalidElectionEpoch();
-    error UnregisteredDkimKeyHash(uint256 dkimPubkeyHash);
+    error UnregisteredDkimKeyRoot(uint256 dkimKeyRoot);
     error InvalidSeatIdBounds(uint256 publicSeatId);
     error InvalidCoiFlag(uint256 coiFlag);
     error NullifierAlreadySpent(uint256 nullifier);
@@ -102,7 +108,7 @@ contract PanelRegistry {
     // -------------------------------------------------------------
     // Events
     // -------------------------------------------------------------
-    event DkimKeyHashUpdated(uint256 indexed dkimKeyHash, bool allowed);
+    event DkimKeyRootUpdated(uint256 indexed dkimKeyRoot, bool allowed);
     event P256FallbackVerifierUpdated(address indexed newVerifier);
 
     event SeatClaimedAndBallotCast(
@@ -136,7 +142,7 @@ contract PanelRegistry {
         uint256 _votingClosesAt,
         address _verifierAddress,
         address _safeTreasury,
-        uint256[] memory _initialDkimKeyHashes
+        uint256[] memory _initialDkimKeyRoots
     ) {
         if (_verifierAddress == address(0) || _safeTreasury == address(0) || _verifierAddress.code.length == 0) {
             revert InvalidAddress();
@@ -154,9 +160,9 @@ contract PanelRegistry {
         verifier = IGroth16Verifier(_verifierAddress);
         safeTreasury = _safeTreasury;
 
-        for (uint256 i = 0; i < _initialDkimKeyHashes.length; i++) {
-            isValidDkimKeyHash[_initialDkimKeyHashes[i]] = true;
-            emit DkimKeyHashUpdated(_initialDkimKeyHashes[i], true);
+        for (uint256 i = 0; i < _initialDkimKeyRoots.length; i++) {
+            isValidDkimKeyRoot[_initialDkimKeyRoots[i]] = true;
+            emit DkimKeyRootUpdated(_initialDkimKeyRoots[i], true);
         }
     }
 
@@ -187,8 +193,8 @@ contract PanelRegistry {
         if (publicInputs[PublicSignals.VERIFYING_CONTRACT] != uint256(uint160(address(this)))) {
             revert InvalidContractBinding(publicInputs[PublicSignals.VERIFYING_CONTRACT]);
         }
-        uint256 dkimHash = publicInputs[PublicSignals.DKIM_PUBKEY_HASH];
-        if (!isValidDkimKeyHash[dkimHash]) revert UnregisteredDkimKeyHash(dkimHash);
+        uint256 dkimRoot = publicInputs[PublicSignals.DKIM_KEY_ROOT];
+        if (!isValidDkimKeyRoot[dkimRoot]) revert UnregisteredDkimKeyRoot(dkimRoot);
 
         uint256 publicSeatId = publicInputs[PublicSignals.PUBLIC_SEAT_ID];
         if (publicSeatId > MAX_PANEL_SEATS) revert InvalidSeatIdBounds(publicSeatId);
@@ -203,8 +209,9 @@ contract PanelRegistry {
             revert ScientificSeatCapReached();
         }
 
-        // Enforce nullifier has not been spent (SV-03)
-        uint256 nullifier = publicInputs[PublicSignals.SEAT_NULLIFIER];
+        // Enforce nullifier has not been spent (SV-03). The circuit gives each voter exactly one
+        // nullifier per lane and election, named or anonymous, whatever voter key is used (SV-20).
+        uint256 nullifier = publicInputs[PublicSignals.NULLIFIER];
         if (isNullifierSpent[nullifier]) revert NullifierAlreadySpent(nullifier);
 
         // SV-04 & SV-17: Enforce cohort-separated seat claim so Vote 2 cannot lock out Vote 1
@@ -356,10 +363,14 @@ contract PanelRegistry {
     // -------------------------------------------------------------
     // Safe / Zodiac Governance Administration
     // -------------------------------------------------------------
-    function setDkimKeyHashes(uint256[] calldata hashes, bool allowed) external onlySafe {
-        for (uint256 i = 0; i < hashes.length; i++) {
-            isValidDkimKeyHash[hashes[i]] = allowed;
-            emit DkimKeyHashUpdated(hashes[i], allowed);
+    /// @notice Add or revoke DKIM key-set roots (key rotation, compromised keys). Before approving a
+    ///         root, Safe signers recompute it from the published key list (circuits/scripts/inputs.js
+    ///         buildDkimKeyTree). Revoke superseded roots once clients have moved to the new one: each
+    ///         extra valid root splits the anonymity set by the root a ballot used.
+    function setDkimKeyRoots(uint256[] calldata roots, bool allowed) external onlySafe {
+        for (uint256 i = 0; i < roots.length; i++) {
+            isValidDkimKeyRoot[roots[i]] = allowed;
+            emit DkimKeyRootUpdated(roots[i], allowed);
         }
     }
 

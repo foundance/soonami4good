@@ -16,10 +16,12 @@ contract MockP256AlwaysOk {
 }
 
 /**
- * End-to-end: a REAL Groth16 proof produced by the compiled circuit (circuits/scripts/dev-e2e.js)
- * is verified by a snarkjs-exported verifier through PanelRegistry.claimAndCastBallot.
- * The zkey is a DEV-ONLY single-contributor setup; this proves the pipeline and the public-signal
- * layout, not the security of any ceremony. P-256 is mocked (no RIP-7212 precompile on this EVM).
+ * End-to-end: REAL Groth16 proofs produced by the compiled circuit (circuits/scripts/dev-e2e.js)
+ * are verified by a snarkjs-exported verifier through PanelRegistry.claimAndCastBallot.
+ * Both proofs come from the same enrolled voter (seat 7): one anonymous, one named, each with its
+ * own voter key. The zkey is a DEV-ONLY single-contributor setup; this proves the pipeline, the
+ * public-signal layout and double-vote rejection, not the security of any ceremony. P-256 is mocked
+ * (no RIP-7212 precompile on this EVM).
  */
 contract EndToEndProofTest {
     VmE2E constant vm = VmE2E(address(uint160(uint256(keccak256("hevm cheat code")))));
@@ -32,7 +34,7 @@ contract EndToEndProofTest {
         vm.warp(1_700_000_000);
         verifier = new DevSetupGroth16Verifier();          // nonce 1
         uint256[] memory dkim = new uint256[](1);
-        dkim[0] = DevE2EFixture.DKIM_HASH;
+        dkim[0] = DevE2EFixture.DKIM_ROOT;
         registry = new PanelRegistry(                        // nonce 2
             DevE2EFixture.PANEL_ROOT, DevE2EFixture.EPOCH, 1_800_000_000, address(verifier), TREASURY, dkim
         );
@@ -40,9 +42,11 @@ contract EndToEndProofTest {
         vm.etch(address(0x0100), address(new MockP256AlwaysOk()).code);
     }
 
-    function _cast(uint256[12] memory s) internal returns (bool ok, bytes4 sel) {
-        (uint256[2] memory a, uint256[2][2] memory b, uint256[2] memory c) = DevE2EFixture.proof();
-        try registry.claimAndCastBallot(a, b, c, s, DevE2EFixture.voterPubkey(), keccak256("ballot"), bytes32(uint256(1)), bytes32(uint256(1))) {
+    function _cast(bool anon, uint256[12] memory s) internal returns (bool ok, bytes4 sel) {
+        (uint256[2] memory a, uint256[2][2] memory b, uint256[2] memory c) =
+            anon ? DevE2EFixture.proofAnon() : DevE2EFixture.proofNamed();
+        bytes memory pk = anon ? DevE2EFixture.voterPubkeyAnon() : DevE2EFixture.voterPubkeyNamed();
+        try registry.claimAndCastBallot(a, b, c, s, pk, keccak256("ballot"), bytes32(uint256(1)), bytes32(uint256(1))) {
             return (true, bytes4(0));
         } catch (bytes memory reason) {
             assembly { sel := mload(add(reason, 0x20)) }
@@ -50,31 +54,46 @@ contract EndToEndProofTest {
         }
     }
 
-    function test_RealProofVerifiesDirectly() public view {
-        (uint256[2] memory a, uint256[2][2] memory b, uint256[2] memory c) = DevE2EFixture.proof();
-        require(verifier.verifyProof(a, b, c, DevE2EFixture.publicSignals()), "real proof must verify");
+    function test_RealProofsVerifyDirectly() public view {
+        (uint256[2] memory a, uint256[2][2] memory b, uint256[2] memory c) = DevE2EFixture.proofAnon();
+        require(verifier.verifyProof(a, b, c, DevE2EFixture.publicSignalsAnon()), "anonymous proof must verify");
+        (a, b, c) = DevE2EFixture.proofNamed();
+        require(verifier.verifyProof(a, b, c, DevE2EFixture.publicSignalsNamed()), "named proof must verify");
     }
 
-    function test_RealProofCastsBallotOnce() public {
-        uint256[12] memory s = DevE2EFixture.publicSignals();
-        (bool ok,) = _cast(s);
-        require(ok, "claim with real proof should succeed");
-        require(registry.isNullifierSpent(s[PublicSignals.SEAT_NULLIFIER]), "nullifier spent");
-        require(registry.isCohortSeatClaimed(0, s[PublicSignals.PUBLIC_SEAT_ID]), "seat claimed");
-        (bool again, bytes4 sel) = _cast(s);
+    function test_SameVoterAnonymousThenNamedIsRejected() public {
+        uint256[12] memory sa = DevE2EFixture.publicSignalsAnon();
+        uint256[12] memory sn = DevE2EFixture.publicSignalsNamed();
+        require(sa[PublicSignals.PUBLIC_SEAT_ID] == 0, "first proof is anonymous");
+        require(sn[PublicSignals.PUBLIC_SEAT_ID] == DevE2EFixture.SEAT, "second proof is named");
+        require(sa[PublicSignals.NULLIFIER] == sn[PublicSignals.NULLIFIER], "same voter, same nullifier");
+
+        (bool ok,) = _cast(true, sa);
+        require(ok, "anonymous claim with a real proof should succeed");
+        require(registry.isNullifierSpent(sa[PublicSignals.NULLIFIER]), "nullifier spent");
+
+        (bool again, bytes4 sel) = _cast(false, sn);
+        require(!again && sel == PanelRegistry.NullifierAlreadySpent.selector, "same voter's named ballot must fail");
+        (again, sel) = _cast(true, sa);
         require(!again && sel == PanelRegistry.NullifierAlreadySpent.selector, "replay must fail");
+        require(registry.totalBallotsCast() == 1, "one ballot counted");
     }
 
     function test_TamperedSignalsAreRejectedByTheProof() public {
         // Change a signal that passes every contract-level check, so only the pairing can catch it.
-        uint256[12] memory s = DevE2EFixture.publicSignals();
-        s[PublicSignals.SEAT_NULLIFIER] ^= 1;  // attacker-chosen nullifier
-        (bool ok, bytes4 sel) = _cast(s);
+        uint256[12] memory s = DevE2EFixture.publicSignalsNamed();
+        s[PublicSignals.NULLIFIER] ^= 1;  // attacker-chosen (fresh) nullifier
+        (bool ok, bytes4 sel) = _cast(false, s);
         require(!ok && sel == PanelRegistry.InvalidGroth16Proof.selector, "forged nullifier must fail the proof");
 
-        s = DevE2EFixture.publicSignals();
+        s = DevE2EFixture.publicSignalsNamed();
         s[PublicSignals.PUBLIC_SEAT_ID] = 0;   // try to go anonymous without the voter's authorisation
-        (ok, sel) = _cast(s);
+        (ok, sel) = _cast(false, s);
         require(!ok && sel == PanelRegistry.InvalidGroth16Proof.selector, "changed seat must fail the proof");
+
+        s = DevE2EFixture.publicSignalsAnon();
+        s[PublicSignals.PUBLIC_SEAT_ID] = DevE2EFixture.SEAT + 1; // claim someone else's seat
+        (ok, sel) = _cast(true, s);
+        require(!ok && sel == PanelRegistry.InvalidGroth16Proof.selector, "claimed seat must fail the proof");
     }
 }

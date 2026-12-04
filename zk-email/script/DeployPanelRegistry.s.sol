@@ -26,8 +26,10 @@ interface VmScript {
  *   - the verifier is not a placeholder; voting window is in the future.
  *   - chain is anvil (31337) or Sepolia (11155111); mainnet needs ALLOW_MAINNET=true.
  *
- * Env: PANEL_MERKLE_ROOT, ELECTION_EPOCH, VOTING_CLOSES_AT, SAFE_ADDRESS,
- *      DKIM_KEY_HASHES (comma-separated uints), optional VERIFIER_ADDRESS, ALLOW_MAINNET.
+ * Env: PANEL_MERKLE_ROOT (root of the FINAL panel list, after enrolment closed),
+ *      ELECTION_EPOCH, VOTING_CLOSES_AT, SAFE_ADDRESS,
+ *      DKIM_KEY_ROOTS (comma-separated uints: DKIM key-set roots from buildDkimKeyTree),
+ *      optional VERIFIER_ADDRESS, ALLOW_MAINNET.
  *
  * Usage (owner's go required before any broadcast):
  *   # 1. simulate against a Sepolia fork, no broadcast:
@@ -52,10 +54,10 @@ contract DeployPanelRegistry {
         uint256 epoch = vm.envUint("ELECTION_EPOCH");
         uint256 closesAt = vm.envUint("VOTING_CLOSES_AT");
         address safe = vm.envAddress("SAFE_ADDRESS");
-        uint256[] memory dkim = vm.envUint("DKIM_KEY_HASHES", ",");
+        uint256[] memory dkim = vm.envUint("DKIM_KEY_ROOTS", ",");
 
         require(root != 0, "PANEL_MERKLE_ROOT is zero");
-        require(dkim.length > 0, "DKIM_KEY_HASHES empty");
+        require(dkim.length > 0, "DKIM_KEY_ROOTS empty");
         require(closesAt > block.timestamp, "VOTING_CLOSES_AT not in the future");
         if (chainId != 31337) require(safe.code.length > 0, "SAFE_ADDRESS has no code (expected a Safe)");
 
