@@ -215,7 +215,8 @@ export function buildMerkleTree(poseidon, leaves, depth = PARAMS.merkleDepth) {
  * Refuses inputs that would weaken double-vote prevention or anonymity:
  *   - seatId outside 1..maxSeatId, or the same seat twice in a lane (one leaf per lane and seat),
  *   - coiFlag other than 0/1,
- *   - the same address twice in one lane (one mailbox, two seats),
+ *   - the same address twice in one lane, compared case-insensitively (one mailbox, two seats; mail
+ *     systems treat Alice@ and alice@ as one mailbox even though the circuit hashes the exact form),
  *   - a non-zero identity commitment shared by two different addresses (two people sharing a secret).
  *     One address may reuse its commitment for its seat in each lane: the nullifier includes the lane,
  *   - a commitment outside the field.
@@ -241,16 +242,17 @@ export function buildPanelTree(poseidon, seats, depth = PARAMS.merkleDepth, maxS
     if (typeof s.address !== "string" || !/^[^\s@<>]+@[^\s@<>]+$/.test(s.address)) {
       throw new Error(`seat ${seatId}: invalid address`);
     }
-    const laneAddr = `${coiFlag}:${s.address}`;
+    const mailbox = s.address.toLowerCase();
+    const laneAddr = `${coiFlag}:${mailbox}`;
     if (addrByLane.has(laneAddr)) throw new Error(`seat ${seatId}: address already holds a seat in lane ${coiFlag}`);
     addrByLane.add(laneAddr);
     if (idCommitment < 0n || idCommitment >= FIELD_R) throw new Error(`seat ${seatId}: identity commitment outside the field`);
     if (idCommitment !== 0n) {
       const owner = commitmentOwner.get(idCommitment);
-      if (owner !== undefined && owner !== s.address) {
+      if (owner !== undefined && owner !== mailbox) {
         throw new Error(`seat ${seatId}: identity commitment already used by another address`);
       }
-      commitmentOwner.set(idCommitment, s.address);
+      commitmentOwner.set(idCommitment, mailbox);
     }
     const addrHash = fromAddrHash(poseidon, s.address);
     const leaf = F(poseidon, [seatId, coiFlag, addrHash, idCommitment]);
@@ -328,7 +330,8 @@ export function buildCircuitInput(poseidon, { signedHeaders, signature, modulus,
 
   return {
     panelMerkleRoot: panelTree.root,
-    dkimKeyRoot: dkimTree.root,
+    // Anonymous ballot: the key-set root (the key stays private). Named ballot: the key hash.
+    dkimKeyId: BigInt(claim.publicSeatId) === 0n ? dkimTree.root : keyHash,
     voterPubkey: claim.voterPubkey,
     publicSeatId: claim.publicSeatId,
     coiFlag: claim.coiFlag,

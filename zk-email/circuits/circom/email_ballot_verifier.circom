@@ -62,12 +62,16 @@ template MerkleRoot(depth) {
 
 /**
  * @title ScientificVoteEmailBallot
- * @notice Proves, without revealing the email, the voter's address, the seat (for anonymous
- *         ballots) or the institution's DKIM key, that:
+ * @notice Proves, without revealing the email or the voter's address (and, for anonymous ballots,
+ *         without revealing the seat or the institution's DKIM key), that:
  *   1. DKIM: an RSA-2048/SHA-256 signature over the (canonicalised) signed header block verifies
- *      under an RSA key whose PoseidonLarge hash is a leaf of the DKIM key-set tree with public
- *      root `dkimKeyRoot` (the contract checks that root against its Safe-governed allow-list).
- *      The key itself stays private, so it cannot reveal the voter's institution.
+ *      under an RSA key with PoseidonLarge hash keyHash. The public signal dkimKeyId is
+ *        anonymous ballot (publicSeatId = 0): the root of a DKIM key-set tree that has keyHash as a
+ *          leaf, so the key (and the institution) stays private;
+ *        named ballot: keyHash itself, as before the anonymity fix. The seat is public anyway, and a
+ *          public key hash lets anyone check that the key belongs to the seat's institution.
+ *      The contract checks dkimKeyId against its Safe-governed allow-list of key-set roots
+ *      (anonymous) or key hashes (named).
  *   2. Membership: the panel tree has, at leaf index coiFlag * 2^(merkleDepth-1) + seatId, the leaf
  *      Poseidon(seatId, coiFlag, Poseidon(packed From address), idCommitment).
  *      Seat numbers are per lane, as in PanelRegistry.isCohortSeatClaimed. The Merkle path directions
@@ -90,15 +94,17 @@ template MerkleRoot(depth) {
  *      election, chain and contract, so PanelRegistry rejects a second ballot.
  *
  * Public signals in snarkjs order (MUST match contracts/IGroth16Verifier.sol PublicSignals):
- *   [0] nullifier (output)  [1] panelMerkleRoot  [2] dkimKeyRoot  [3..6] voterPubkey
+ *   [0] nullifier (output)  [1] panelMerkleRoot  [2] dkimKeyId  [3..6] voterPubkey
  *   [7] publicSeatId  [8] coiFlag  [9] electionEpoch  [10] chainId  [11] verifyingContract
  *
  * Design notes and residual risks: zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md.
  * Known limitations (circuits/README.md):
  *   - The From address is hashed as signed (case-sensitive); the panel tree must use the exact form.
- *   - The circuit does not bind the DKIM signing domain to the From domain beyond the key-set
- *     allow-list. Enrolment checks that alignment off-chain, and an enrolled seat also needs the
- *     voter secret, so a foreign allow-listed key alone cannot vote for an enrolled seat.
+ *   - The circuit does not bind the DKIM signing domain to the From domain beyond the allow-list.
+ *     Enrolment checks that alignment off-chain, and an enrolled seat also needs the voter secret,
+ *     so a foreign allow-listed key alone cannot vote for an enrolled seat. A seat that did not enrol
+ *     votes named, and its ballot publishes the key hash, so a foreign key stays publicly auditable
+ *     there, as before the anonymity fix.
  */
 template ScientificVoteEmailBallot(maxHeadersLength, n, k, merkleDepth, dkimDepth, maxEmailLength, maxSubjectLength) {
     // Poseidon domain-separation tags. MUST match TAGS in scripts/inputs.js.
@@ -108,7 +114,7 @@ template ScientificVoteEmailBallot(maxHeadersLength, n, k, merkleDepth, dkimDept
 
     // ---------------- public inputs (declaration order defines snarkjs order) ----------------
     signal input panelMerkleRoot;
-    signal input dkimKeyRoot;
+    signal input dkimKeyId; // key-set root (anonymous ballot) or key hash (named ballot)
     signal input voterPubkey[4];
     signal input publicSeatId;
     signal input coiFlag;
@@ -135,14 +141,16 @@ template ScientificVoteEmailBallot(maxHeadersLength, n, k, merkleDepth, dkimDept
     signal input panelPathElements[merkleDepth];
 
     // 1. DKIM: RSA(SHA256(header)) under pubkey; body hash check disabled (worker strips bodies).
-    //    The key hash is private and proven to be in the allow-listed key set.
+    //    Anonymous ballot: the key hash stays private and is proven to be in the key set whose root
+    //    is dkimKeyId. Named ballot: dkimKeyId is the key hash itself (the seat is public anyway).
     component ev = EmailVerifier(maxHeadersLength, 0, n, k, 1, 0, 0, 0);
     ev.emailHeader <== emailHeader;
     ev.emailHeaderLength <== emailHeaderLength;
     ev.pubkey <== pubkey;
     ev.signature <== signature;
     signal dkimRoot <== MerkleRoot(dkimDepth)(ev.pubkeyHash, dkimPathElements, dkimPathIndices);
-    dkimRoot === dkimKeyRoot;
+    signal isAnonymous <== IsZero()(publicSeatId);
+    dkimKeyId === ev.pubkeyHash + isAnonymous * (dkimRoot - ev.pubkeyHash);
 
     // 2. From address -> hash
     signal (fromOk, fromReveal[maxHeadersLength]) <== FromAddrRegex(maxHeadersLength)(emailHeader);
@@ -207,5 +215,5 @@ template ScientificVoteEmailBallot(maxHeadersLength, n, k, merkleDepth, dkimDept
     nullifier <== nullifierUnenrolled + enrolled * (nullifierEnrolled - nullifierUnenrolled);
 }
 
-component main {public [panelMerkleRoot, dkimKeyRoot, voterPubkey, publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract]} =
+component main {public [panelMerkleRoot, dkimKeyId, voterPubkey, publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract]} =
     ScientificVoteEmailBallot(1024, 121, 17, 10, 12, 64, 128);

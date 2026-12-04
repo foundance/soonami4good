@@ -32,9 +32,11 @@ library PublicSignals {
     /// Poseidon(3, seatId, coiFlag, epoch, chainId, contract). One per voter, lane and election.
     uint256 internal constant NULLIFIER = 0;
     uint256 internal constant PANEL_MERKLE_ROOT = 1;
-    /// Root of the allow-listed DKIM key set (Poseidon tree of PoseidonLarge(modulus limbs)).
-    /// The key actually used stays private, so it cannot reveal the voter's institution.
-    uint256 internal constant DKIM_KEY_ROOT = 2;
+    /// DKIM key identifier. Anonymous ballot (PUBLIC_SEAT_ID == 0): root of the allow-listed key set
+    /// (Poseidon tree of PoseidonLarge(modulus limbs)), so the key and the institution stay private.
+    /// Named ballot: the key's PoseidonLarge hash itself (the seat is public anyway; the key stays
+    /// auditable against the seat's institution).
+    uint256 internal constant DKIM_KEY_ID = 2;
     uint256 internal constant VOTER_PK_X_HI = 3;       // P-256 pubkey X >> 128
     uint256 internal constant VOTER_PK_X_LO = 4;       // P-256 pubkey X & (2^128-1)
     uint256 internal constant VOTER_PK_Y_HI = 5;

@@ -42,7 +42,8 @@ contract PanelRegistryUnitTest {
     uint256 constant EPOCH = 202610;
     uint256 constant VOTING_CLOSES = 1794355199; // 2026-11-10
     address constant TREASURY = address(0xCAFE);
-    uint256 constant DKIM_ROOT = 0x0028ab7104e931fa02c5e8011244e8bd7198c21a4f; // DKIM key-set root
+    uint256 constant DKIM_HASH = 0x0028ab7104e931fa02c5e8011244e8bd7198c21a4f; // allow-listed key hash (named ballots)
+    uint256 constant DKIM_ROOT = 0x1d1c0ffee5e7; // DKIM key-set root (anonymous ballots)
 
     uint256 constant P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551;
     uint256 constant P256_HALF_N = 0x7FFFFFFF800000007FFFFFFFFFFFFFFFDE737D56D38BCF4279DCE5617E3192A8;
@@ -54,9 +55,11 @@ contract PanelRegistryUnitTest {
     function setUp() public {
         vm.warp(1_700_000_000);
         verifier = new MockVerifier();
+        uint256[] memory dkimHashes = new uint256[](1);
+        dkimHashes[0] = DKIM_HASH;
         uint256[] memory dkimRoots = new uint256[](1);
         dkimRoots[0] = DKIM_ROOT;
-        registry = new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(verifier), TREASURY, dkimRoots);
+        registry = new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(verifier), TREASURY, dkimHashes, dkimRoots);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -81,7 +84,8 @@ contract PanelRegistryUnitTest {
         assembly { x := mload(add(pk, 33)) y := mload(add(pk, 65)) }
         s[PublicSignals.NULLIFIER] = nullifier;
         s[PublicSignals.PANEL_MERKLE_ROOT] = PANEL_ROOT;
-        s[PublicSignals.DKIM_KEY_ROOT] = DKIM_ROOT;
+        // The circuit publishes the key-set root for an anonymous ballot and the key hash for a named one.
+        s[PublicSignals.DKIM_KEY_ID] = seat == 0 ? DKIM_ROOT : DKIM_HASH;
         s[PublicSignals.VOTER_PK_X_HI] = x >> 128;
         s[PublicSignals.VOTER_PK_X_LO] = x & type(uint128).max;
         s[PublicSignals.VOTER_PK_Y_HI] = y >> 128;
@@ -121,7 +125,9 @@ contract PanelRegistryUnitTest {
     function test_ConstantsAndSetup() public view {
         require(registry.panelMerkleRoot() == PANEL_ROOT, "root");
         require(registry.electionEpoch() == EPOCH, "epoch");
-        require(registry.isValidDkimKeyRoot(DKIM_ROOT), "dkim");
+        require(registry.isValidDkimKeyRoot(DKIM_ROOT), "dkim root");
+        require(registry.isValidDkimKeyHash(DKIM_HASH), "dkim hash");
+        require(!registry.isValidDkimKeyHash(DKIM_ROOT) && !registry.isValidDkimKeyRoot(DKIM_HASH), "lists are separate");
         require(registry.MAX_PANEL_SEATS() == 300, "seats");
         require(N_PUBLIC_SIGNALS == 12, "signal count");
     }
@@ -129,7 +135,7 @@ contract PanelRegistryUnitTest {
     function test_ConstructorRefusesPlaceholderVerifier() public {
         UnconfiguredGroth16Verifier ph = new UnconfiguredGroth16Verifier();
         uint256[] memory none = new uint256[](0);
-        try new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(ph), TREASURY, none) {
+        try new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(ph), TREASURY, none, none) {
             revert("must refuse placeholder verifier");
         } catch (bytes memory reason) {
             bytes4 sel; assembly { sel := mload(add(reason, 0x20)) }
@@ -140,14 +146,14 @@ contract PanelRegistryUnitTest {
     function test_ConstructorRefusesLegacy10InputAndAcceptAllVerifiers() public {
         uint256[] memory none = new uint256[](0);
         ForgeablePlaceholderVerifier legacy = new ForgeablePlaceholderVerifier();
-        try new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(legacy), TREASURY, none) {
+        try new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(legacy), TREASURY, none, none) {
             revert("must refuse 10-input verifier");
         } catch (bytes memory reason) {
             bytes4 sel; assembly { sel := mload(add(reason, 0x20)) }
             require(sel == PanelRegistry.VerifierAbiMismatch.selector, "wrong error (legacy)");
         }
         AcceptAll acceptAll = new AcceptAll();
-        try new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(acceptAll), TREASURY, none) {
+        try new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(acceptAll), TREASURY, none, none) {
             revert("must refuse accept-all verifier");
         } catch (bytes memory reason) {
             bytes4 sel; assembly { sel := mload(add(reason, 0x20)) }
@@ -157,10 +163,10 @@ contract PanelRegistryUnitTest {
 
     function test_ConstructorRefusesEoaVerifierAndPastDeadline() public {
         uint256[] memory none = new uint256[](0);
-        try new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(0xBEEF), TREASURY, none) {
+        try new PanelRegistry(PANEL_ROOT, EPOCH, VOTING_CLOSES, address(0xBEEF), TREASURY, none, none) {
             revert("must refuse code-less verifier");
         } catch {}
-        try new PanelRegistry(PANEL_ROOT, EPOCH, block.timestamp, address(verifier), TREASURY, none) {
+        try new PanelRegistry(PANEL_ROOT, EPOCH, block.timestamp, address(verifier), TREASURY, none, none) {
             revert("must refuse closed voting window");
         } catch (bytes memory reason) {
             bytes4 sel; assembly { sel := mload(add(reason, 0x20)) }
@@ -192,9 +198,36 @@ contract PanelRegistryUnitTest {
     }
 
     function test_RevertOnUnregisteredDkimKeyRoot() public {
-        uint256[12] memory s = _inputs(42, 0, 1);
-        s[PublicSignals.DKIM_KEY_ROOT] = 777;
+        uint256[12] memory s = _inputs(0, 0, 1); // anonymous
+        s[PublicSignals.DKIM_KEY_ID] = 777;
         _expectRevert(s, PanelRegistry.UnregisteredDkimKeyRoot.selector);
+        // An anonymous ballot that carries a key hash instead of a root is refused too.
+        s[PublicSignals.DKIM_KEY_ID] = DKIM_HASH;
+        _expectRevert(s, PanelRegistry.UnregisteredDkimKeyRoot.selector);
+    }
+
+    /// Named ballots publish the key hash and are checked against the key-hash allow-list, as before
+    /// SV-20, so a key that does not belong to the seat's institution stays visible and refusable.
+    function test_RevertOnUnregisteredDkimKeyHash() public {
+        uint256[12] memory s = _inputs(42, 0, 1); // named
+        s[PublicSignals.DKIM_KEY_ID] = 777;
+        _expectRevert(s, PanelRegistry.UnregisteredDkimKeyHash.selector);
+        // A named ballot cannot hide its key behind the key-set root.
+        s[PublicSignals.DKIM_KEY_ID] = DKIM_ROOT;
+        _expectRevert(s, PanelRegistry.UnregisteredDkimKeyHash.selector);
+    }
+
+    function test_DkimKeyHashRevocationBySafe() public {
+        _enableP256();
+        uint256[] memory hashes = new uint256[](1);
+        hashes[0] = DKIM_HASH;
+        try registry.setDkimKeyHashes(hashes, false) { revert("non-safe must not set key hashes"); } catch {}
+        vm.prank(TREASURY);
+        registry.setDkimKeyHashes(hashes, false); // e.g. a compromised institutional key
+        _expectRevert(_inputs(42, 0, 3001), PanelRegistry.UnregisteredDkimKeyHash.selector);
+        // Anonymous ballots depend on the key-set root, which the Safe revokes separately.
+        (bool ok,) = _cast(_inputs(0, 0, 3002), bytes32(uint256(1)), bytes32(uint256(1)));
+        require(ok, "anonymous ballot under the still-approved root");
     }
 
     function test_DkimKeyRootRotationBySafe() public {
@@ -206,7 +239,7 @@ contract PanelRegistryUnitTest {
         try registry.setDkimKeyRoots(roots, true) { revert("non-safe must not set roots"); } catch {}
 
         uint256[12] memory s = _inputs(0, 0, 2001);
-        s[PublicSignals.DKIM_KEY_ROOT] = newRoot;
+        s[PublicSignals.DKIM_KEY_ID] = newRoot;
         _expectRevert(s, PanelRegistry.UnregisteredDkimKeyRoot.selector);
 
         vm.prank(TREASURY);

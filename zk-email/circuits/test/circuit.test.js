@@ -10,7 +10,8 @@
 //
 // What these tests show (see zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md):
 //   (a) unlinkability: an anonymous ballot's public signals carry nothing seat- or institution-
-//       specific except a nullifier that only the voter secret reproduces;
+//       specific except a nullifier that only the voter secret reproduces (a named ballot, whose
+//       seat is public anyway, publishes its DKIM key hash so the key stays auditable);
 //   (b) double voting: one enrolled voter always gets the same nullifier in a lane (named or
 //       anonymous, any voter key), and every way to obtain a second nullifier for the same seat is
 //       rejected.
@@ -163,7 +164,7 @@ async function rejectsAt(input, snippet, inner) {
 
 // The constraints the attacks below must hit.
 const AT = {
-  dkimSet: "dkimRoot === dkimKeyRoot;",
+  dkim: "dkimKeyId === ev.pubkeyHash + isAnonymous * (dkimRoot - ev.pubkeyHash);",
   rsa: "ev.signature <== signature;", // EmailVerifier runs when its last input is assigned
   prefix: "subject[i] === prefix[i];",
   commitment: "subject[PREFIX_LEN + i] === commitmentHex[i];",
@@ -187,7 +188,7 @@ test("valid named claim satisfies all constraints and exposes the expected 12 pu
   const expected = [
     enrolledNullifier(fx.poseidon, { voterSecret: fx.voters.alice.secret, coiFlag: 0n, ...SCOPE }),
     fx.panel.root,
-    fx.dkimTree.root,
+    dkimKeyHash(fx.poseidon, fx.voters.alice.key.modulus), // named ballot: the key hash, as before SV-20
     ...claim.voterPubkey,
     7n, 0n, EPOCH, CHAIN_ID, CONTRACT,
   ];
@@ -212,9 +213,11 @@ test("valid anonymous and named claims in lane 1 by the holder of seat 7 there (
   assert.equal(anon[7], 0n);
   assert.equal(anon[8], 1n);
   assert.equal(anon[0], enrolledNullifier(fx.poseidon, { voterSecret: fx.voters.carol.secret, coiFlag: 1n, ...SCOPE }));
+  assert.equal(anon[2], fx.dkimTree.root, "anonymous: only the key-set root");
   const named = await publicSignals(makeInput(fx, "carol").input);
   assert.deepEqual([named[7], named[8]], [7n, 1n]);
   assert.equal(named[0], anon[0], "one nullifier per voter and lane");
+  assert.equal(named[2], dkimKeyHash(fx.poseidon, fx.voters.carol.key.modulus), "named: the key hash");
 });
 
 test("a seat that did not enrol can still cast a named ballot (seat-derived nullifier)", opts, async () => {
@@ -285,8 +288,12 @@ test("(a)+(b) a voter with a seat in each lane: one nullifier per lane, and a na
   assert.equal(named[0], enrolledNullifier(poseidon, { voterSecret: voters.erin1.secret, coiFlag: 1n, ...SCOPE }));
   assert.equal(anon[0], enrolledNullifier(poseidon, { voterSecret: voters.erin0.secret, coiFlag: 0n, ...SCOPE }));
   assert.notEqual(named[0], anon[0], "the lane is part of the nullifier: one ballot per lane");
-  // The only values the two ballots share are the election-wide ones (roots, epoch, chain, contract).
-  const shared = [1, 2, 9, 10, 11];
+  // The only values the two ballots share are the election-wide ones (panel root, epoch, chain,
+  // contract). The named ballot publishes erin's institution key hash, the anonymous one only the
+  // key-set root.
+  assert.equal(anon[2], fx.dkimTree.root);
+  assert.equal(named[2], dkimKeyHash(poseidon, voters.erin1.key.modulus));
+  const shared = [1, 9, 10, 11];
   for (let i = 0; i < 12; i++) {
     if (shared.includes(i)) assert.equal(named[i], anon[i]);
     else assert.notEqual(named[i], anon[i], `signal ${i} must differ between erin's two ballots`);
@@ -343,10 +350,12 @@ test("(b) rejects: switching lane (coiFlag) onto the other lane's seat with the 
   await rejectsAt(makeInput(fx, "alice", { coiFlag: 1n, publicSeatId: 0n }).input, AT.panel);
 });
 
-test("(b) rejects: a seat number outside the per-lane range (it would alias the other lane's subtree)", opts, async () => {
+test("(b) rejects: a seat number outside the per-lane range 1..511", opts, async () => {
   const fx = await fixture();
+  // The 9-bit decomposition makes the path directions exactly the seat's bits; the lane bit comes
+  // only from coiFlag.
   const { input } = makeInput(fx, "alice", { publicSeatId: 0n });
-  input.seatId = 512n + 7n; // bits of 519 = seat 7 plus the lane bit
+  input.seatId = 512n + 7n;
   await rejectsAt(input, AT.seatRange);
 });
 
@@ -362,9 +371,28 @@ test("rejects: seat that did not enrol claiming a voter secret", opts, async () 
 
 // ------------------------------------------------------------------------------- DKIM, binding, eligibility
 
-test("rejects: valid DKIM signature under a key that is not in the allow-listed key set", opts, async () => {
+test("rejects: anonymous ballot under a valid DKIM key that is not in the allow-listed key set", opts, async () => {
   const fx = await fixture();
-  await rejectsAt(makeInput(fx, "alice", { signer: fx.strayKey }).input, AT.dkimSet);
+  await rejectsAt(makeInput(fx, "alice", { signer: fx.strayKey, publicSeatId: 0n }).input, AT.dkim);
+});
+
+test("named ballot under a key outside the set publishes that key's hash (the contract's key-hash allow-list rejects it)", opts, async () => {
+  const fx = await fixture();
+  const pub = await publicSignals(makeInput(fx, "alice", { signer: fx.strayKey }).input);
+  const strayHash = dkimKeyHash(fx.poseidon, fx.strayKey.modulus);
+  assert.equal(pub[2], strayHash);
+  assert.ok(!fx.dkimTree.keyHashes.includes(strayHash));
+  // test/PanelRegistryTest.t.sol test_RevertOnUnregisteredDkimKeyHash covers the on-chain rejection.
+});
+
+test("rejects: a named ballot that hides its DKIM key behind the key-set root, or an anonymous one that publishes it", opts, async () => {
+  const fx = await fixture();
+  const named = makeInput(fx, "alice").input;
+  named.dkimKeyId = fx.dkimTree.root;
+  await rejectsAt(named, AT.dkim);
+  const anon = makeInput(fx, "alice", { publicSeatId: 0n }).input;
+  anon.dkimKeyId = dkimKeyHash(fx.poseidon, fx.voters.alice.key.modulus);
+  await rejectsAt(anon, AT.dkim);
 });
 
 test("rejects: signature from a different RSA key than the one supplied", opts, async () => {

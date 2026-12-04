@@ -33,10 +33,12 @@ contract EndToEndProofTest {
     function setUp() public {
         vm.warp(1_700_000_000);
         verifier = new DevSetupGroth16Verifier();          // nonce 1
-        uint256[] memory dkim = new uint256[](1);
-        dkim[0] = DevE2EFixture.DKIM_ROOT;
+        uint256[] memory dkimHashes = new uint256[](1);
+        dkimHashes[0] = DevE2EFixture.DKIM_HASH;
+        uint256[] memory dkimRoots = new uint256[](1);
+        dkimRoots[0] = DevE2EFixture.DKIM_ROOT;
         registry = new PanelRegistry(                        // nonce 2
-            DevE2EFixture.PANEL_ROOT, DevE2EFixture.EPOCH, 1_800_000_000, address(verifier), TREASURY, dkim
+            DevE2EFixture.PANEL_ROOT, DevE2EFixture.EPOCH, 1_800_000_000, address(verifier), TREASURY, dkimHashes, dkimRoots
         );
         require(address(registry) == DevE2EFixture.EXPECTED_REGISTRY, "registry address differs from proof binding");
         vm.etch(address(0x0100), address(new MockP256AlwaysOk()).code);
@@ -86,13 +88,22 @@ contract EndToEndProofTest {
         (bool ok, bytes4 sel) = _cast(false, s);
         require(!ok && sel == PanelRegistry.InvalidGroth16Proof.selector, "forged nullifier must fail the proof");
 
+        // Go anonymous without the voter's authorisation. The DKIM signal is switched to the key-set
+        // root too, so the allow-list checks pass and only the proof can refuse it.
         s = DevE2EFixture.publicSignalsNamed();
-        s[PublicSignals.PUBLIC_SEAT_ID] = 0;   // try to go anonymous without the voter's authorisation
+        s[PublicSignals.PUBLIC_SEAT_ID] = 0;
+        s[PublicSignals.DKIM_KEY_ID] = DevE2EFixture.DKIM_ROOT;
         (ok, sel) = _cast(false, s);
         require(!ok && sel == PanelRegistry.InvalidGroth16Proof.selector, "changed seat must fail the proof");
+        // Without the switch the registry refuses it earlier: a key hash is not a key-set root.
+        s[PublicSignals.DKIM_KEY_ID] = DevE2EFixture.DKIM_HASH;
+        (ok, sel) = _cast(false, s);
+        require(!ok && sel == PanelRegistry.UnregisteredDkimKeyRoot.selector, "anonymous ballot needs a key-set root");
 
+        // Claim someone else's seat from an anonymous proof (DKIM signal switched to the key hash).
         s = DevE2EFixture.publicSignalsAnon();
-        s[PublicSignals.PUBLIC_SEAT_ID] = DevE2EFixture.SEAT + 1; // claim someone else's seat
+        s[PublicSignals.PUBLIC_SEAT_ID] = DevE2EFixture.SEAT + 1;
+        s[PublicSignals.DKIM_KEY_ID] = DevE2EFixture.DKIM_HASH;
         (ok, sel) = _cast(true, s);
         require(!ok && sel == PanelRegistry.InvalidGroth16Proof.selector, "claimed seat must fail the proof");
     }

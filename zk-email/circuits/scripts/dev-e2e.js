@@ -84,6 +84,7 @@ const wa = await witnessSignals(anon.input);
 const wn = await witnessSignals(named.input);
 if (wa[0] !== wn[0]) throw new Error("same voter must get the same nullifier for both claims");
 if (wa[7] !== 0n || wn[7] !== SEAT) throw new Error("unexpected publicSeatId");
+if (wa[2] !== dkimTree.root || wn[2] !== dkimKeyHash(poseidon, modulus)) throw new Error("unexpected dkimKeyId");
 console.log("witnesses OK; shared nullifier", wa[0].toString());
 if (witnessOnly) process.exit(0);
 
@@ -100,7 +101,8 @@ const pa = await prove(anon.input);
 const pn = await prove(named.input);
 
 const sol = renderFixture({
-  registry: REGISTRY, panelRoot: panelTree.root, epoch: EPOCH, dkimRoot: dkimTree.root, seat: SEAT,
+  registry: REGISTRY, panelRoot: panelTree.root, epoch: EPOCH, dkimRoot: dkimTree.root,
+  dkimHash: dkimKeyHash(poseidon, modulus), seat: SEAT,
   anon: { ...pa, voterRaw: anon.voterRaw },
   named: { ...pn, voterRaw: named.voterRaw },
 });
