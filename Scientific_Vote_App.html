@@ -888,7 +888,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
           <div class="anon-box">
             <div style="max-width:64ch">
               <h4 style="font-size:.96rem;font-weight:600">Withhold my name from the public record (Zero-Knowledge Anonymity)</h4>
-              <p style="font-size:.84rem;color:var(--ink-soft);margin-top:2px">Your answers, opinion weights, and cohort count toward the final distribution either way. Turning this on zeroes out your seat ID in the public proof so only a cryptographic nullifier is published.</p>
+              <p style="font-size:.84rem;color:var(--ink-soft);margin-top:2px">Your answers, opinion weights, and cohort count toward the final distribution either way. Turning this on zeroes out your seat ID in the public proof. The published nullifier is derived from the voter secret you created at enrolment, so without that secret nobody can link the ballot to your seat. Panellists who did not enrol can only vote by name. An anonymous stakeholder ballot does not publish your disclosure (organisation and role would identify you); vote by name to publish it.</p>
             </div>
             <button type="button" class="switch" id="anon-toggle" aria-pressed="false" aria-label="Publish anonymously"><i></i></button>
           </div>
@@ -1926,10 +1926,13 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     const anonFlag = isAnonymous ? 1 : 0;
     const toAddr = `verify-${challengeId}@${ZK_MAIL_DOMAIN}`;
     // Production subject is `SV-AI-2026-CLAIM:<64-hex Poseidon commitment>` (see
-    // zk-email/circuits/scripts/inputs.js claimSubject()); computing it needs the prover bundle.
-    // In DEMO mode a readable, explicitly non-production subject is shown instead.
+    // zk-email/circuits/scripts/inputs.js claimSubject()); computing it needs the prover bundle,
+    // a fresh private blinding (newClaimBlinding(), kept in memory until the proof is built) and,
+    // for an anonymous ballot, the enrolled voter secret. Neither may leave the browser.
+    // In DEMO mode a readable, explicitly non-production subject is shown instead (without the seat
+    // for an anonymous claim: everyone on the mail path can read the Subject).
     const subjStr = DEMO_MODE
-      ? `SV-AI-2026-CLAIM:DEMO:seat=${selectedSeatIndex}:lane=${chosenLane}:anon=${anonFlag}:coi=${coiFlag}`
+      ? `SV-AI-2026-CLAIM:DEMO:seat=${isAnonymous ? "withheld" : selectedSeatIndex}:lane=${chosenLane}:anon=${anonFlag}:coi=${coiFlag}`
       : `SV-AI-2026-CLAIM:${window.svClaimCommitmentHex || ""}`;
     $("#challenge-to").textContent = toAddr;
     $("#challenge-subj").textContent = subjStr;
@@ -1972,18 +1975,18 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     const coiFlag = chosenLane === "stk" ? 1 : 0;
     const electionEpoch = 202610;
     const panelMerkleRoot = "0x1d8f4a92c3e084b17f99102a45b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e";
-    const dkimPubkeyHash = "0x28ab7104e931fa02c5e8011244e8bd7198c21a4f";
+    const dkimKeyRoot = "0x28ab7104e931fa02c5e8011244e8bd7198c21a4f"; // DEMO value: root of the allow-listed DKIM key set
     const limbs = getPubkeyLimbs(pubkeyHex);
     const randHex = (n = 32) => Array.from(crypto.getRandomValues(new Uint8Array(n))).map(b => b.toString(16).padStart(2, "0")).join("");
-    const seatNullifier = "0x" + randHex(32);
+    const nullifier = "0x" + randHex(32); // DEMO value; real: Poseidon(2, voterSecret, lane, epoch, chainId, contract)
     const ballotCommitment = "0x" + randHex(32);
     const simulated = !(proverResult && proverResult.simulated === false);
 
     // 12 public signals in snarkjs order; MUST match contracts/IGroth16Verifier.sol PublicSignals.
     const publicInputs = (proverResult && proverResult.publicSignals) || [
-      seatNullifier,          // [0] seatNullifier (circuit output)
+      nullifier,              // [0] nullifier (circuit output)
       panelMerkleRoot,        // [1]
-      dkimPubkeyHash,         // [2]
+      dkimKeyRoot,            // [2] DKIM key-set root (the institution's key stays private)
       limbs.pk0,              // [3] voter P-256 X hi
       limbs.pk1,              // [4] X lo
       limbs.pk2,              // [5] Y hi
@@ -2003,7 +2006,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
       public_seat_id: publicSeatId,
       lane: chosenLane,
       is_anonymous: isAnonymous,
-      nullifier: seatNullifier,
+      nullifier,
       ballot_commitment: ballotCommitment,
       public_inputs: publicInputs,
       pi_a: ["0x19a3e84f01b2c7e0912458a2d10e011...", "0x28c901d4f8a211b849204e931fa02c5..."],
@@ -2336,7 +2339,8 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
       public_seat_id: verifiedProof ? verifiedProof.public_seat_id : 0,
       hardware_enclave_backed: isPasskeyBound,
       biometric_auth_type: isPasskeyBound ? "WebAuthn-ES256-Secure-Enclave" : "WebCrypto-Session-P256",
-      stakeholder_disclosure: chosenLane === "stk" ? {
+      // Organisation and role identify a stakeholder, so only a named ballot publishes the disclosure.
+      stakeholder_disclosure: (chosenLane === "stk" && !isAnonymous) ? {
         organization: $("#stk-org").value,
         role: $("#stk-role").value,
         financial_interest: $("#stk-coi").value
@@ -2345,6 +2349,14 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
       votes: votesArray,
       sealed_at_utc: new Date().toISOString()
     };
+    // An anonymous ballot carries nothing optional that narrows down its voter
+    // (zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md): no device details and no exact sealing time,
+    // which would tie it to the moment its claim email was sent and undo delayed submission.
+    if (isAnonymous) {
+      delete ballotPayload.hardware_enclave_backed;
+      delete ballotPayload.biometric_auth_type;
+      delete ballotPayload.sealed_at_utc;
+    }
 
     // 2. Deterministic Canonical Serialization & Ballot Digest
     const canonicalString = canonicalJson(ballotPayload);
@@ -2410,7 +2422,9 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
       dnssec_snapshot: {
         verified: true,
         root_zone: "ICANN_ROOT_2026",
-        domain: chosenLane === "sci" ? seatObj.domain : "verified-domain"
+        // An anonymous ballot must not name the seat's institution: the proof only shows that the
+        // DKIM key is in the allow-listed key set.
+        domain: isAnonymous ? null : (chosenLane === "sci" ? seatObj.domain : "verified-domain")
       },
       onchain_relayer_calldata: {
         contract_target: "PanelRegistry.claimAndCastBallot",
@@ -2423,7 +2437,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
         ballot_sig_r: "0x" + rHex,
         ballot_sig_s: "0x" + sHex,
         domain_separated_hash: domainData.domainSeparatedHash,
-        public_inputs_10: verifiedProof ? verifiedProof.public_inputs : [],
+        public_inputs: verifiedProof ? verifiedProof.public_inputs : [],
         proof_a: verifiedProof ? verifiedProof.pi_a : [],
         proof_b: verifiedProof ? verifiedProof.pi_b : [],
         proof_c: verifiedProof ? verifiedProof.pi_c : []
@@ -2434,7 +2448,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     const laneNames = { sci: "Scientific Vote (Vote 1)", stk: "Stakeholder Vote (Vote 2)", gen: "General Public (Vote 3)" };
     $("#rec-lane").textContent = laneNames[chosenLane];
     $("#rec-identity").textContent = isAnonymous
-      ? "Anonymous (Seat ID Zeroed in ZK Proof)"
+      ? "Anonymous (seat ID zeroed; nullifier needs your voter secret)"
       : (chosenLane === "sci" ? `Seat #${seatObj.rank} · ${seatObj.name} (@${seatObj.domain})` : (currentSession ? currentSession.name : "Verified Participant"));
     $("#rec-nullifier").textContent = verifiedProof.nullifier;
 
@@ -2593,14 +2607,14 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
       }
 
       // 2. Check Voter Pubkey Limbs Binding (SV-03/09)
-      if (p.voter_ephemeral_pubkey && zk.public_inputs && zk.public_inputs.length >= 6) {
+      // 12-signal layout (contracts/IGroth16Verifier.sol PublicSignals): voter key limbs at [3..6].
+      if (p.voter_ephemeral_pubkey && zk.public_inputs && zk.public_inputs.length === 12) {
         const limbs = getPubkeyLimbs(p.voter_ephemeral_pubkey);
-        limbsValid = (
-          zk.public_inputs[2] === limbs.pk0 &&
-          zk.public_inputs[3] === limbs.pk1 &&
-          zk.public_inputs[4] === limbs.pk2 &&
-          zk.public_inputs[5] === limbs.pk3
-        );
+        try {
+          limbsValid = [limbs.pk0, limbs.pk1, limbs.pk2, limbs.pk3].every((pk, i) => BigInt(zk.public_inputs[3 + i]) === BigInt(pk));
+        } catch {
+          limbsValid = false;
+        }
       }
 
       // 3. Real WebCrypto verification of ECDSA P-256 signature if pubkey and sig exist

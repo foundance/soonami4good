@@ -4,8 +4,11 @@
  *
  * Message in:  { action: "PROVE", payload: { artifacts, input, allowSimulation, ... } }
  *   artifacts: { snarkjsUrl, wasmUrl, zkeyUrl }  compiled circuit + FINAL phase-2 zkey
- *   input:     circuit input object (built from the relay's raw headers, see
- *              zk-email/circuits/README.md "Generating inputs")
+ *   input:     circuit input object (zk-email/circuits/scripts/inputs.js buildCircuitInput(), built
+ *              from the relay's raw headers). It contains the voter secret and the claim blinding:
+ *              it must stay in this browser. Never post it to a server or a remote prover, or the
+ *              anonymous ballot becomes linkable to its seat.
+ *   publicSignals[0] is the nullifier, [2] the DKIM key-set root (contracts/IGroth16Verifier.sol).
  * Messages out:
  *   { type: "PROGRESS", percent, stage, text }
  *   { type: "SUCCESS", simulated: false, elapsedMs, data: { proof, publicSignals } }
