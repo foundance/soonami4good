@@ -54,7 +54,7 @@ The panel tree has depth 10. The leaf at index $\text{coi\_flag} \cdot 512 + \te
 $$\text{Leaf} = \text{Poseidon}(\text{seat\_id}, \text{coi\_flag}, \text{Poseidon}(\text{packed\_from\_address}), \text{id\_commitment})$$
 
 Where:
-- $\text{seat\_id} \in [1..300]$: the seat number within its lane, as in `PanelRegistry.isCohortSeatClaimed` (the circuit allows up to 511). The circuit takes the Merkle path directions from its bits followed by the lane bit, so each (lane, seat) has exactly one leaf.
+- $\text{seat\_id} \in [1..511]$: the seat number within its lane, as in `PanelRegistry.isCohortSeatClaimed` and `MAX_PANEL_SEATS` (511 is the lane capacity of the depth-10 tree; 300 until 2026-12-04). The circuit takes the Merkle path directions from its bits followed by the lane bit, so each (lane, seat) has exactly one leaf.
 - $\text{packed\_from\_address}$: the address exactly as the mail server emits it in `From:`.
 - $\text{id\_commitment} = \text{Poseidon}(1, \text{voter\_secret})$: registered by DKIM-signed email during enrolment, before the root is frozen. It is $0$ for a seat that did not enrol, which can then only cast a named ballot.
 

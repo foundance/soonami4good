@@ -19,7 +19,8 @@ DKIM key, the voter secret or the Subject blinding:
    is disabled because the Cloudflare worker discards bodies.
 2. **Membership.** The panel tree (depth 10) holds, at leaf index `coiFlag * 512 + seatId`, the leaf
    `Poseidon(seatId, coiFlag, Poseidon(packBytes(address)), idCommitment)` for the signed `From:`
-   address. Seat numbers are per lane (1..300, as `PanelRegistry.isCohortSeatClaimed`). The Merkle
+   address. Seat numbers are per lane (1..511, the lane capacity, as `PanelRegistry.MAX_PANEL_SEATS`;
+   300 until 2026-12-04). The Merkle
    path directions are the 9 bits of `seatId` followed by the lane bit, so each (lane, seat) has
    exactly one leaf.
 3. **Authorisation.** The signed `Subject:` starts with `SV-AI-2026-CLAIM:` followed by the canonical

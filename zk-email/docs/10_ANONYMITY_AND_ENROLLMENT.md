@@ -35,8 +35,8 @@ attack on the old nullifier formula.
 ### 3.1 Enrolment (before the panel root is frozen)
 
 1. The coordinator publishes the provisional panel list. Each seat has a lane, a seat number within that
-   lane (1..300, as `PanelRegistry.isCohortSeatClaimed` and `MAX_PANEL_SEATS`), and the address as the
-   mail server emits it.
+   lane (1..511, as `PanelRegistry.isCohortSeatClaimed` and `MAX_PANEL_SEATS`; 300 until 2026-12-04), and
+   the address as the mail server emits it.
 2. The panellist opens the app. The browser generates a voter secret `s` (248 random bits; see
    `client/src/voter-identity.js`), keeps it in local storage only, and shows a backup code
    (`svs1:<62 hex>:<checksum>`).
@@ -67,7 +67,7 @@ attack on the old nullifier formula.
    - leaf at index `coiFlag * 512 + seatId` = `Poseidon(seatId, coiFlag, Poseidon(packed address), idCommitment)`;
    - `idCommitment = Poseidon(1, s)` for an enrolled seat and `0` for a seat that did not enrol.
 
-   It refuses a seat number outside 1..300 (a named ballot for a higher seat would revert on-chain), the
+   It refuses a seat number outside 1..511 (the lane capacity, as `MAX_PANEL_SEATS`; 300 until 2026-12-04), the
    same (lane, seat) twice, an address holding two seats in one lane (compared case-insensitively, as
    mail systems treat `Alice@` and `alice@` as one mailbox), and a commitment shared by two different
    addresses (for example, someone who copied another panellist's published commitment).
