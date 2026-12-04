@@ -1,0 +1,140 @@
+{
+  "$schema": "../panel-manifest.v1.schema.json",
+  "manifest_version": 1,
+  "panel_id": "ai-2026-q4",
+  "revision": 1,
+  "status": "demo",
+  "title": "AI Panel 2026 · Cryptographic Ballot",
+  "topic": "Artificial Intelligence",
+  "description": "Invited AI researchers, think tanks and industry stakeholders, and the public, answer the same statements. Every ballot is signed in your browser and backed by a zero-knowledge proof of eligibility.",
+  "intro": "Right now, the loudest voices and the largest marketing budgets shape AI policy. We built a checkable alternative: three groups answer the exact same statements on artificial intelligence, and the results are published side by side.",
+  "election_epoch": 202610,
+  "protocol": {
+    "version": 1,
+    "claim_subject_prefix": "SV-AI-2026-CLAIM:",
+    "enroll_subject_prefix": "SV-AI-2026-ENROLL:",
+    "note": "v1 protocol constants, shared by every panel. The claim prefix is compiled into the circuit; changing it needs a circuit change and a new trusted setup. Panels are told apart by their PanelRegistry address, which is part of every nullifier and claim."
+  },
+  "config": {
+    "chain_id": null,
+    "registry_address": null,
+    "verifier_address": null,
+    "panel_merkle_root": null,
+    "dkim_key_set_root": null,
+    "dkim_key_hashes": null,
+    "voting_closes_at": null,
+    "relay_url": null,
+    "mail_domain": null,
+    "artifacts": {
+      "wasm_url": null,
+      "zkey_url": null,
+      "vkey_url": null,
+      "snarkjs_url": null,
+      "sha256": { "wasm": null, "zkey": null, "vkey": null, "snarkjs": null }
+    }
+  },
+  "answer_format": {
+    "position_scale": [1, 10],
+    "weights": ["none", "sl", "mod", "con", "str"]
+  },
+  "questions": [
+    { "id": "ai-01", "text": "Artificial intelligence will surpass human capability in virtually every cognitive field within 25 years." },
+    { "id": "ai-02", "text": "On balance, AI will create more economic value and employment than it destroys." },
+    { "id": "ai-03", "text": "The alignment problem is solvable: humanity can reliably control AI systems more capable than itself." },
+    { "id": "ai-04", "text": "There are circumstances under which an AI system should be granted moral status." },
+    { "id": "ai-05", "text": "Frontier AI development should be subject to binding international regulation." }
+  ],
+  "lanes": [
+    {
+      "key": "sci",
+      "coi_flag": 0,
+      "in_circuit": true,
+      "vote_number": 1,
+      "seat_list": "lane0",
+      "title": "Scientific Panel",
+      "summary": "Invited independent AI researchers, selected by a published algorithm from open bibliometric data. No financial ties to commercial AI labs."
+    },
+    {
+      "key": "stk",
+      "coi_flag": 1,
+      "in_circuit": true,
+      "vote_number": 2,
+      "seat_list": "lane1",
+      "title": "Stakeholder Panel",
+      "summary": "Invited think tanks, industry researchers, founders and investors. Financial ties publish next to named ballots."
+    },
+    {
+      "key": "gen",
+      "coi_flag": null,
+      "in_circuit": false,
+      "vote_number": 3,
+      "seat_list": null,
+      "status": "demo",
+      "title": "General Public",
+      "summary": "One person, one ballot, broken down by country. DEMO only: personhood verification is not designed yet and is outside the circuit."
+    }
+  ],
+  "seat_lists": {
+    "lane0": {
+      "status": "demo",
+      "coi_flag": 0,
+      "source": "DEMO DATA: fictional people and example.org domains for design review. Replaced by the provisional list derived from the selection result (see `selection`).",
+      "audit_list": null,
+      "entries": [
+        { "seat_id": 1, "display_name": "Demo Researcher A", "institution": "Example University (demo)", "mail_domain": "uni-a.example.org", "orcid": null },
+        { "seat_id": 2, "display_name": "Demo Researcher B", "institution": "Example Institute of Technology (demo)", "mail_domain": "tech-b.example.org", "orcid": null },
+        { "seat_id": 3, "display_name": "Demo Researcher C", "institution": "Example Research Centre (demo)", "mail_domain": "centre-c.example.org", "orcid": null },
+        { "seat_id": 4, "display_name": "Demo Researcher D", "institution": "Example University (demo)", "mail_domain": "uni-a.example.org", "orcid": null },
+        { "seat_id": 5, "display_name": "Demo Researcher E", "institution": "Example Polytechnic (demo)", "mail_domain": "poly-e.example.org", "orcid": null },
+        { "seat_id": 301, "display_name": "Demo Researcher F (seat above 300)", "institution": "Example College (demo)", "mail_domain": "college-f.example.org", "orcid": null },
+        { "seat_id": 511, "display_name": "Demo Researcher G (last seat of the lane)", "institution": "Example Academy (demo)", "mail_domain": "academy-g.example.org", "orcid": null }
+      ]
+    },
+    "lane1": {
+      "status": "demo",
+      "coi_flag": 1,
+      "source": "DEMO DATA: fictional organisations for design review. The real stakeholder and think-tank list is curated by the coordinator (owner decision).",
+      "audit_list": null,
+      "entries": [
+        { "seat_id": 1, "display_name": "Demo Lab Researcher", "institution": "Example Frontier Lab (demo)", "mail_domain": "lab.example.com", "orcid": null },
+        { "seat_id": 2, "display_name": "Demo Policy Fellow", "institution": "Example Think Tank (demo)", "mail_domain": "thinktank.example.org", "orcid": null },
+        { "seat_id": 3, "display_name": "Demo Founder", "institution": "Example AI Startup (demo)", "mail_domain": "startup.example.com", "orcid": null },
+        { "seat_id": 4, "display_name": "Demo Investor", "institution": "Example Ventures (demo)", "mail_domain": "ventures.example.com", "orcid": null }
+      ]
+    }
+  },
+  "invited_roles": {
+    "academic": { "permitted_weight": 1, "default_lane": "sci", "note": "Default weight, owner decision pending. Enforced by the relay's pledge counter (ROLE_WEIGHTS)." },
+    "think_tank": { "permitted_weight": 1, "default_lane": "stk", "note": "Think tanks share the stakeholder lane (coi_flag 1) until a separate lane is decided." },
+    "public": { "permitted_weight": 1, "default_lane": "gen", "note": "The general public lane is demo only." }
+  },
+  "selection": {
+    "status": "placeholder",
+    "algorithm": "simon-selection",
+    "source": null,
+    "version": null,
+    "produced_at": null,
+    "entries": [],
+    "list_ref": null,
+    "notes": "Slot for the result of Simon's selection of invited academics. Simon provides the code and its output; the OpenAlex description in the docs is not final. Lists may hold more than 300 invitees (up to 511 seats per lane without a circuit change). Import format: panels/README.md."
+  },
+  "enrolment": {
+    "window": { "opens_at": null, "closes_at": null },
+    "evidence_channel": null,
+    "note": "Owner decision pending: enrolment dates and how enrolment evidence reaches the coordinator. The coordinator passes the window to verifyEnrollment() (signed DKIM t=)."
+  },
+  "policies": {
+    "stakeholder_disclosure": {
+      "mode": "named_ballots_only",
+      "note": "Owner decision. named_ballots_only: an anonymous stakeholder ballot omits the disclosure (organisation and role identify people). every_ballot: every stakeholder ballot publishes its disclosure, so stakeholder ballots cannot be anonymous."
+    },
+    "submission": {
+      "mode": "download_bundle",
+      "relayer_url": null,
+      "delay": { "min_hours": null, "max_hours": null, "batch": false },
+      "note": "v1 only downloads the sealed bundle. Production should submit through a relayer or a fresh account, delayed or batched, so the chain does not see who sent a ballot and when."
+    }
+  },
+  "kyc_policy": { "required": false, "provider": null },
+  "results": { "reveal_at": null, "sample_data": true }
+}

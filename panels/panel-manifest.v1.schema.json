@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/foundance/soonami4good/panels/panel-manifest.v1.schema.json",
+  "title": "Scientific Vote panel manifest, version 1",
+  "description": "One versioned manifest per panel and election round. Structure only: panels/panel-manifest.mjs is the enforcing validator and also checks cross-field rules (lane and seat-list consistency, frozen-panel requirements, selection placeholder rules, date order). Field meanings: panels/README.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifest_version", "panel_id", "revision", "status", "title", "topic", "election_epoch", "protocol", "config", "answer_format", "questions", "lanes", "seat_lists", "invited_roles", "selection", "enrolment", "policies", "kyc_policy", "results"],
+  "$defs": {
+    "nullableString": { "type": ["string", "null"] },
+    "isoDateTime": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$" },
+    "nullableIsoDateTime": { "anyOf": [{ "$ref": "#/$defs/isoDateTime" }, { "type": "null" }] },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "nullableSha256": { "anyOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+    "hrefRef": {
+      "description": "A file referenced by path (relative to the manifest's app) or https URL, pinned by SHA-256.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["href", "sha256"],
+      "properties": { "href": { "type": ["string", "null"] }, "sha256": { "$ref": "#/$defs/nullableSha256" } }
+    },
+    "fieldElement": { "type": ["string", "null"], "pattern": "^(0x[0-9a-fA-F]{1,64}|[0-9]{1,78})$" },
+    "address": { "type": ["string", "null"], "pattern": "^0x[0-9a-fA-F]{40}$" },
+    "orcid": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{4}-\\d{4}-\\d{3}[\\dX]$" },
+    "hostName": { "type": ["string", "null"], "pattern": "^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" },
+    "noPrivateFields": {
+      "description": "The manifest is public: no mail addresses, commitments, secrets or nullifiers in entries.",
+      "not": { "anyOf": [
+        { "required": ["email"] }, { "required": ["address"] }, { "required": ["mailbox"] }, { "required": ["id_commitment"] },
+        { "required": ["commitment"] }, { "required": ["voter_secret"] }, { "required": ["secret"] }, { "required": ["nullifier"] }, { "required": ["addr_hash"] }
+      ] }
+    },
+    "seatEntry": {
+      "allOf": [{ "$ref": "#/$defs/noPrivateFields" }],
+      "type": "object",
+      "required": ["seat_id", "display_name"],
+      "properties": {
+        "seat_id": { "type": "integer", "minimum": 1, "maximum": 511, "description": "Seat number within its lane. 511 = lane capacity of the depth-10 panel tree; there is no 300 cap. More than 511 needs a circuit change and a new trusted setup." },
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "institution": { "type": ["string", "null"], "maxLength": 200 },
+        "mail_domain": { "$ref": "#/$defs/hostName" },
+        "orcid": { "$ref": "#/$defs/orcid" }
+      }
+    },
+    "selectionEntry": {
+      "allOf": [{ "$ref": "#/$defs/noPrivateFields" }],
+      "type": "object",
+      "required": ["rank", "display_name"],
+      "properties": {
+        "rank": { "type": "integer", "minimum": 1 },
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "institution": { "type": ["string", "null"] },
+        "mail_domain": { "$ref": "#/$defs/hostName" },
+        "orcid": { "$ref": "#/$defs/orcid" },
+        "openalex_id": { "type": ["string", "null"] },
+        "lane_hint": { "enum": ["sci", "stk", null] },
+        "score": { "type": ["number", "null"] }
+      }
+    }
+  },
+  "properties": {
+    "$schema": { "type": "string" },
+    "manifest_version": { "const": 1 },
+    "panel_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "status": { "enum": ["demo", "draft", "frozen"] },
+    "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "topic": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
+    "intro": { "type": "string", "minLength": 1, "maxLength": 1000 },
+    "election_epoch": { "type": "integer", "minimum": 1 },
+    "protocol": {
+      "type": "object",
+      "required": ["version", "claim_subject_prefix", "enroll_subject_prefix"],
+      "properties": {
+        "version": { "const": 1 },
+        "claim_subject_prefix": { "const": "SV-AI-2026-CLAIM:" },
+        "enroll_subject_prefix": { "const": "SV-AI-2026-ENROLL:" },
+        "note": { "type": "string" }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chain_id", "registry_address", "verifier_address", "panel_merkle_root", "dkim_key_set_root", "dkim_key_hashes", "voting_closes_at", "relay_url", "mail_domain", "artifacts"],
+      "properties": {
+        "chain_id": { "type": ["integer", "null"], "minimum": 1 },
+        "registry_address": { "$ref": "#/$defs/address" },
+        "verifier_address": { "$ref": "#/$defs/address" },
+        "panel_merkle_root": { "$ref": "#/$defs/fieldElement" },
+        "dkim_key_set_root": { "$ref": "#/$defs/fieldElement" },
+        "dkim_key_hashes": { "$ref": "#/$defs/hrefRef" },
+        "voting_closes_at": { "$ref": "#/$defs/nullableIsoDateTime" },
+        "relay_url": { "type": ["string", "null"], "description": "HTTPS origin of the relay (accounts and claim header stream). Null: the app offers only a labelled local preview, never an authenticated session." },
+        "mail_domain": { "$ref": "#/$defs/hostName" },
+        "artifacts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["wasm_url", "zkey_url", "vkey_url", "snarkjs_url", "sha256"],
+          "properties": {
+            "wasm_url": { "$ref": "#/$defs/nullableString" },
+            "zkey_url": { "$ref": "#/$defs/nullableString" },
+            "vkey_url": { "$ref": "#/$defs/nullableString" },
+            "snarkjs_url": { "$ref": "#/$defs/nullableString" },
+            "sha256": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["wasm", "zkey", "vkey", "snarkjs"],
+              "properties": {
+                "wasm": { "$ref": "#/$defs/nullableSha256" },
+                "zkey": { "$ref": "#/$defs/nullableSha256" },
+                "vkey": { "$ref": "#/$defs/nullableSha256" },
+                "snarkjs": { "$ref": "#/$defs/nullableSha256" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "answer_format": {
+      "type": "object",
+      "required": ["position_scale", "weights"],
+      "properties": {
+        "position_scale": { "const": [1, 10] },
+        "weights": { "const": ["none", "sl", "mod", "con", "str"] }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
+          "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "lanes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["key", "coi_flag", "in_circuit", "seat_list", "title", "summary"],
+        "properties": {
+          "key": { "enum": ["sci", "stk", "gen"] },
+          "coi_flag": { "enum": [0, 1, null] },
+          "in_circuit": { "type": "boolean" },
+          "vote_number": { "type": "integer" },
+          "seat_list": { "type": ["string", "null"] },
+          "status": { "const": "demo" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "seat_lists": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["status", "coi_flag", "source", "audit_list", "entries"],
+        "properties": {
+          "status": { "enum": ["demo", "provisional", "frozen"] },
+          "coi_flag": { "enum": [0, 1] },
+          "source": { "type": "string", "minLength": 1 },
+          "audit_list": { "$ref": "#/$defs/hrefRef" },
+          "entries": { "type": "array", "maxItems": 511, "items": { "$ref": "#/$defs/seatEntry" } }
+        }
+      }
+    },
+    "invited_roles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["academic", "think_tank", "public"],
+      "patternProperties": {
+        "^(academic|think_tank|public)$": {
+          "type": "object",
+          "required": ["permitted_weight", "default_lane"],
+          "properties": {
+            "permitted_weight": { "type": "integer", "minimum": 0, "maximum": 100, "description": "Vote units the member may pledge in this panel round. Enforced by the relay pledge counter; the on-chain nullifier still allows at most one ballot per enrolled voter and lane." },
+            "default_lane": { "enum": ["sci", "stk", "gen"] },
+            "note": { "type": "string" }
+          }
+        }
+      }
+    },
+    "selection": {
+      "description": "Slot for the result of Simon's selection of invited academics. status placeholder: all provenance fields null and entries empty. status provided: source, version, produced_at, and entries or list_ref.",
+      "type": "object",
+      "required": ["status", "algorithm", "source", "version", "produced_at", "entries", "list_ref"],
+      "properties": {
+        "status": { "enum": ["placeholder", "provided"] },
+        "algorithm": { "const": "simon-selection" },
+        "source": { "$ref": "#/$defs/nullableString" },
+        "version": { "$ref": "#/$defs/nullableString" },
+        "produced_at": { "$ref": "#/$defs/nullableIsoDateTime" },
+        "entries": { "type": "array", "items": { "$ref": "#/$defs/selectionEntry" } },
+        "list_ref": { "$ref": "#/$defs/hrefRef" },
+        "notes": { "type": "string" }
+      }
+    },
+    "enrolment": {
+      "type": "object",
+      "required": ["window"],
+      "properties": {
+        "window": {
+          "type": "object",
+          "required": ["opens_at", "closes_at"],
+          "properties": { "opens_at": { "$ref": "#/$defs/nullableIsoDateTime" }, "closes_at": { "$ref": "#/$defs/nullableIsoDateTime" } }
+        },
+        "evidence_channel": { "type": ["string", "null"] },
+        "note": { "type": "string" }
+      }
+    },
+    "policies": {
+      "type": "object",
+      "required": ["stakeholder_disclosure", "submission"],
+      "properties": {
+        "stakeholder_disclosure": {
+          "type": "object",
+          "required": ["mode"],
+          "properties": { "mode": { "enum": ["named_ballots_only", "every_ballot"] }, "note": { "type": "string" } }
+        },
+        "submission": {
+          "type": "object",
+          "required": ["mode", "relayer_url", "delay"],
+          "properties": {
+            "mode": { "enum": ["download_bundle", "relayer", "direct"] },
+            "relayer_url": { "$ref": "#/$defs/nullableString" },
+            "delay": {
+              "type": "object",
+              "required": ["min_hours", "max_hours", "batch"],
+              "properties": {
+                "min_hours": { "type": ["integer", "null"], "minimum": 0 },
+                "max_hours": { "type": ["integer", "null"], "minimum": 0 },
+                "batch": { "type": "boolean" }
+              }
+            },
+            "note": { "type": "string" }
+          }
+        }
+      }
+    },
+    "kyc_policy": {
+      "description": "Placement only: no KYC in v1.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "provider"],
+      "properties": { "required": { "const": false }, "provider": { "const": null } }
+    },
+    "results": {
+      "type": "object",
+      "required": ["reveal_at", "sample_data"],
+      "properties": { "reveal_at": { "$ref": "#/$defs/nullableIsoDateTime" }, "sample_data": { "type": "boolean" } }
+    }
+  }
+}
