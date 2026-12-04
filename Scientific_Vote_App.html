@@ -888,7 +888,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
           <div class="anon-box">
             <div style="max-width:64ch">
               <h4 style="font-size:.96rem;font-weight:600">Withhold my name from the public record (Zero-Knowledge Anonymity)</h4>
-              <p style="font-size:.84rem;color:var(--ink-soft);margin-top:2px">Your answers, opinion weights, and cohort count toward the final distribution either way. Turning this on zeroes out your seat ID in the public proof. The published nullifier is derived from the voter secret you created at enrolment, so without that secret nobody can link the ballot to your seat. Panellists who did not enrol can only vote by name. An anonymous stakeholder ballot does not publish your disclosure (organisation and role would identify you); vote by name to publish it.</p>
+              <p style="font-size:.84rem;color:var(--ink-soft);margin-top:2px">Your answers, opinion weights, and cohort count toward the final distribution either way. Turning this on zeroes out your seat ID in the public proof. The published nullifier is derived from the voter secret you created at enrolment, so without that secret nobody can link the ballot to your seat. Panellists who did not enrol can only vote by name. An anonymous stakeholder ballot does not publish your disclosure (organisation and role would identify you); turn anonymity off to publish it. Decide before you submit: a named submission that becomes public, even one that fails, links your nullifier to your seat, so a later anonymous ballot in the same lane would be linkable.</p>
             </div>
             <button type="button" class="switch" id="anon-toggle" aria-pressed="false" aria-label="Publish anonymously"><i></i></button>
           </div>
@@ -1593,21 +1593,45 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     if (t && !t.disabled) go(t.dataset.go);
   });
 
-  // 2. WebCrypto P-256 Key Generation
+  // 2. WebCrypto P-256 Key Generation: one voter key per lane. The key is a public signal of the
+  //    ballot, so a key shared by a named ballot in one lane and an anonymous ballot in the other would
+  //    link them (zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md).
+  const laneKeys = {};
   async function initKey() {
     try {
-      keyPair = await crypto.subtle.generateKey(
-        { name: "ECDSA", namedCurve: "P-256" },
-        true,
-        ["sign", "verify"]
-      );
-      const raw = await crypto.subtle.exportKey("raw", keyPair.publicKey);
-      pubkeyHex = Array.from(new Uint8Array(raw)).map(b => b.toString(16).padStart(2, "0")).join("");
-      $("#crypto-badge").textContent = `WebCrypto: 0x${pubkeyHex.slice(0, 10)}… (IndexedDB)`;
+      for (const lane of ["sci", "stk", "gen"]) {
+        const kp = await crypto.subtle.generateKey(
+          { name: "ECDSA", namedCurve: "P-256" },
+          true,
+          ["sign", "verify"]
+        );
+        const raw = await crypto.subtle.exportKey("raw", kp.publicKey);
+        laneKeys[lane] = { keyPair: kp, pubkeyHex: Array.from(new Uint8Array(raw)).map(b => b.toString(16).padStart(2, "0")).join("") };
+      }
+      bindLaneKey();
       $("#crypto-badge").classList.add("on");
     } catch (err) {
       console.error("WebCrypto init error:", err);
     }
+  }
+
+  // A claim commits to the voter key, the lane and the seat disclosure: changing any of them after
+  // verification needs a new claim and proof.
+  function invalidateProof(reason) {
+    if (!verifiedProof) return;
+    verifiedProof = null;
+    $("#cast-vote-btn").disabled = true;
+    if ($("#proof-status-text")) $("#proof-status-text").textContent = `${reason} Verify your seat again before casting.`;
+  }
+
+  function bindLaneKey() {
+    const k = laneKeys[chosenLane];
+    if (!k) return;
+    keyPair = k.keyPair;
+    pubkeyHex = k.pubkeyHex;
+    $("#crypto-badge").textContent = `WebCrypto: 0x${pubkeyHex.slice(0, 10)}… (lane key)`;
+    if (currentSession && $("#auth-pubkey")) $("#auth-pubkey").textContent = `0x${pubkeyHex}`;
+    if (verifiedProof && verifiedProof.lane !== chosenLane) invalidateProof("Lane changed.");
   }
   await initKey();
 
@@ -1827,11 +1851,13 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
   $("#anon-toggle").onclick = () => {
     isAnonymous = !isAnonymous;
     $("#anon-toggle").setAttribute("aria-pressed", String(isAnonymous));
+    invalidateProof("Anonymity setting changed.");
     updateChallenge();
   };
 
   // 6. Step 3: Role Confirmation & OFF-BY-DEFAULT Role Switcher
   function syncLaneUI() {
+    bindLaneKey();
     const meta = LANE_META[chosenLane];
     $("#detected-chip").textContent = meta.chip;
     $("#auto-role-title").textContent = meta.title;
@@ -1975,18 +2001,21 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     const coiFlag = chosenLane === "stk" ? 1 : 0;
     const electionEpoch = 202610;
     const panelMerkleRoot = "0x1d8f4a92c3e084b17f99102a45b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e";
-    const dkimKeyRoot = "0x28ab7104e931fa02c5e8011244e8bd7198c21a4f"; // DEMO value: root of the allow-listed DKIM key set
+    // DEMO value. Real: the DKIM key-set root for an anonymous ballot, the key hash for a named one.
+    const dkimKeyId = "0x28ab7104e931fa02c5e8011244e8bd7198c21a4f";
     const limbs = getPubkeyLimbs(pubkeyHex);
     const randHex = (n = 32) => Array.from(crypto.getRandomValues(new Uint8Array(n))).map(b => b.toString(16).padStart(2, "0")).join("");
     const nullifier = "0x" + randHex(32); // DEMO value; real: Poseidon(2, voterSecret, lane, epoch, chainId, contract)
     const ballotCommitment = "0x" + randHex(32);
     const simulated = !(proverResult && proverResult.simulated === false);
+    // An anonymous bundle must not reveal how the email reached the prover (relay or uploaded .eml).
+    const methodShown = isAnonymous ? "zk-email" : methodLabel;
 
     // 12 public signals in snarkjs order; MUST match contracts/IGroth16Verifier.sol PublicSignals.
     const publicInputs = (proverResult && proverResult.publicSignals) || [
       nullifier,              // [0] nullifier (circuit output)
       panelMerkleRoot,        // [1]
-      dkimKeyRoot,            // [2] DKIM key-set root (the institution's key stays private)
+      dkimKeyId,              // [2] key-set root (anonymous: the key stays private) or key hash (named)
       limbs.pk0,              // [3] voter P-256 X hi
       limbs.pk1,              // [4] X lo
       limbs.pk2,              // [5] Y hi
@@ -2002,7 +2031,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
       protocol: "groth16",
       curve: "bn128",
       simulated,
-      verification_method: simulated ? `${methodLabel} (SIMULATED - demo build, no real proof)` : methodLabel,
+      verification_method: simulated ? `${methodShown} (SIMULATED - demo build, no real proof)` : methodShown,
       public_seat_id: publicSeatId,
       lane: chosenLane,
       is_anonymous: isAnonymous,

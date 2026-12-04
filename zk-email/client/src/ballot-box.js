@@ -11,6 +11,9 @@
  *     the email, the voter secret and the blinding, and must never be published);
  *   - the public signals must match the declared seat disclosure, lane and voter key;
  *   - anonymous ballots carry no creation time, which would undo delayed or batched submission.
+ * Decide named or anonymous before anything leaves the device: the nullifier is the same for both, so
+ * a named submission that becomes public (mempool, a reverted transaction, a shared bundle) links this
+ * lane's nullifier and voter key to the seat, and a later anonymous ballot in that lane is linkable.
  */
 
 import { WebCryptoKeyManager } from "./webcrypto-key-manager.js";
