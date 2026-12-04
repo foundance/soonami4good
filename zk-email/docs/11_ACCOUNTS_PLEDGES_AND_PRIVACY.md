@@ -64,7 +64,7 @@ How this is enforced in code:
   hash, IP address or time. Only store failures are logged, without identifiers. Do not put an access log
   in front of the relay that records the `Authorization` header or joins profile ids with times or IPs.
 * The account endpoints never see a challenge id: the claim email goes through the challenge broker,
-  which has no account and is unchanged.
+  which has no account and is unchanged. Network metadata can still link the two (section 3, limit 8).
 
 ## 3. Invited roles and permitted voting weight
 
@@ -124,6 +124,18 @@ The request carries no ballot data, and the relay stores only the counter.
 7. **Two lanes.** An address can hold a seat in each lane, and the circuit allows one ballot per lane.
    With weight 1, the account can seal only once in total. If members should vote in both lanes, the
    owner sets that role's weight to 2.
+8. **One relay serves both the account and the claim stream.** The account endpoints and the challenge
+   broker run in the same relay. Once the app streams its claim headers from the relay (planned; the app
+   does not connect to the stream yet), a browser that receives headers whose `From:` is the panel address
+   and uses its account session from the same IP address minutes apart lets whoever runs the relay or its
+   reverse proxy link the account to that panel address by IP address and time, although the relay's code
+   joins nothing. The session is a bearer token, not a cookie, so the stream request itself carries no
+   account credential: the link is network metadata only. For a named ballot the seat is public anyway.
+   For an anonymous ballot the operator learns which account belongs to which seat holder and roughly when
+   they claimed, not the ballot, its answers or its nullifier; a ballot submitted on-chain right away could
+   then be matched by time (limit 2). Mitigations: keep no access logs with IP addresses and times; if the
+   relay operator must not learn this, serve the account endpoints and the challenge stream from separately
+   operated hosts; submit with a delay or in batches.
 
 ### Stronger option for later: blind pledge tokens
 
