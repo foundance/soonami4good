@@ -12,9 +12,11 @@ Without revealing the email, the voter's address, the seat (for anonymous ballot
 DKIM key, the voter secret or the Subject blinding:
 
 1. **DKIM.** An RSA-2048 / SHA-256 signature over the DKIM-canonicalised signed header block verifies
-   under a key whose `PoseidonLarge(121,17)` hash is a leaf of the DKIM key-set tree (depth 12) with
-   public root `dkimKeyRoot`. The contract checks that root against its Safe-governed allow-list. The
-   body-hash check is disabled because the Cloudflare worker discards bodies.
+   under a key with `PoseidonLarge(121,17)` hash `keyHash`. The public signal `dkimKeyId` is, for an
+   anonymous ballot, the root of a DKIM key-set tree (depth 12) that has `keyHash` as a leaf (the key
+   stays private), and for a named ballot `keyHash` itself, as before. The contract checks it against
+   its Safe-governed allow-list of key-set roots (anonymous) or key hashes (named). The body-hash check
+   is disabled because the Cloudflare worker discards bodies.
 2. **Membership.** The panel tree (depth 10) holds, at leaf index `coiFlag * 512 + seatId`, the leaf
    `Poseidon(seatId, coiFlag, Poseidon(packBytes(address)), idCommitment)` for the signed `From:`
    address. Seat numbers are per lane (1..300, as `PanelRegistry.isCohortSeatClaimed`). The Merkle
@@ -48,7 +50,7 @@ The order must match `contracts/IGroth16Verifier.sol` → `PublicSignals`:
 |---|---|---|---|
 | 0 | nullifier (output) | 7 | publicSeatId |
 | 1 | panelMerkleRoot | 8 | coiFlag |
-| 2 | dkimKeyRoot (DKIM key-set root, not the key) | 9 | electionEpoch |
+| 2 | dkimKeyId (key-set root if anonymous, key hash if named) | 9 | electionEpoch |
 | 3-6 | voterPubkey X hi, X lo, Y hi, Y lo (128-bit limbs) | 10 | chainId |
 | | | 11 | verifyingContract |
 
@@ -61,9 +63,10 @@ The order must match `contracts/IGroth16Verifier.sol` → `PublicSignals`:
 - **Exact address match.** The From address is hashed exactly as signed and is case-sensitive.
   The tree builder must use the form the mail server emits.
 - **No in-circuit domain binding.** The circuit does not bind the DKIM signing domain to the From
-  domain beyond the key-set allow-list. Enrolment checks `d=` alignment off-chain. An enrolled seat
-  also needs the voter secret, so a foreign allow-listed key alone cannot vote for it. A seat that did
-  not enrol still depends on the allow-list only.
+  domain beyond the allow-list. Enrolment checks `d=` alignment off-chain. An enrolled seat also needs
+  the voter secret, so a foreign allow-listed key alone cannot vote for it. A seat that did not enrol
+  votes named, and its ballot publishes the key hash, so a foreign key remains publicly visible there
+  (as before the anonymity fix), but it is not prevented.
 - **Header size.** Signed headers are capped at 1024 bytes after SHA padding. Exchange/Outlook
   signatures can exceed that; measure real institutional mail before fixing the parameter.
 - **Metadata.** Timing, network and on-chain sender metadata are outside the circuit (see the design doc).

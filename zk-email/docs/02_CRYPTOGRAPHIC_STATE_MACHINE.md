@@ -158,8 +158,9 @@ The on-chain verification and state transition logic is executed by [PanelRegist
 2. **Public Input Invariants (SV-07, SV-19, SV-20; indices per `PublicSignals`):**
    - `publicInputs[1] == panelMerkleRoot`
    - `publicInputs[9] == electionEpoch`, `publicInputs[10] == block.chainid`, `publicInputs[11] == address(this)`
-   - `isValidDkimKeyRoot[publicInputs[2]] == true` (DKIM key-set root; the key itself stays private)
    - `publicInputs[7] <= MAX_PANEL_SEATS` (300)
+   - anonymous ballot (`publicInputs[7] == 0`): `isValidDkimKeyRoot[publicInputs[2]] == true` (DKIM key-set root; the key itself stays private)
+   - named ballot: `isValidDkimKeyHash[publicInputs[2]] == true` (the key hash, as before SV-20, so the key stays auditable against the seat)
    - `publicInputs[8] <= 1` (`rawCoiFlag`)
 3. **Cohort Separation & 300-Seat Cap (SV-12, SV-17):**
    - If `coiFlag == 0` (Scientific Vote 1), verifies `totalScientificBallots < MAX_PANEL_SEATS`.

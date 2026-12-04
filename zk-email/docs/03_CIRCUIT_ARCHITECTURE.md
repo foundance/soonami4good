@@ -6,7 +6,7 @@ The ZK-Email verification circuit parses RFC 5322 email headers and proves four 
 1. **Header Integrity:** The raw header bytes hash to the value signed by the institutional RSA key.
 2. **Signature Authenticity:** The RSA PKCS#1 v1.5 signature is valid against the university's public modulus $N$.
 3. **Identity Binding:** The extracted `From:` header matches the committed email address for `seat_id`, and `Subject:` holds a blinded commitment to the ephemeral `voter_pubkey`, `publicSeatId`, `coi_flag`, epoch, chain and contract.
-4. **Cohort Membership:** The leaf at index `seat_id` exists in the published `panel_merkle_root`.
+4. **Cohort Membership:** The leaf at index `coi_flag * 512 + seat_id` (seat numbers are per lane) exists in the published `panel_merkle_root`.
 5. **Unlinkable Nullifier:** The nullifier derives from the voter secret enrolled in that leaf, and the DKIM key is proven to be in the allow-listed key set without being revealed. See [10_ANONYMITY_AND_ENROLLMENT.md](10_ANONYMITY_AND_ENROLLMENT.md).
 
 Implementation paths:
@@ -23,7 +23,7 @@ Implemented interface of `circuits/circom/email_ballot_verifier.circom` (2026-12
 |:---|:---|:---|:---|
 | `nullifier` | Output | **Public** [0] | `Poseidon(2, voterSecret, coiFlag, epoch, chainId, contract)`; `Poseidon(3, seatId, ...)` for a seat that did not enrol. |
 | `panelMerkleRoot` | Input | **Public** [1] | Root of the final panel tree (depth 10, leaf index = `coiFlag * 512 + seatId`; seat numbers are per lane). |
-| `dkimKeyRoot` | Input | **Public** [2] | Root of the allow-listed DKIM key set (depth 12). The key itself is private. |
+| `dkimKeyId` | Input | **Public** [2] | Anonymous ballot: root of the allow-listed DKIM key set (depth 12); the key itself is private. Named ballot: the key's PoseidonLarge hash, as before. |
 | `voterPubkey[4]` | Input | **Public** [3..6] | Ephemeral P-256 key, 4 x 128-bit limbs (X hi, X lo, Y hi, Y lo). |
 | `publicSeatId` | Input | **Public** [7] | `seatId` for a named ballot, `0` for an anonymous one. |
 | `coiFlag` | Input | **Public** [8] | Lane ($0 = \text{Vote 1}, 1 = \text{Vote 2}$). |

@@ -276,12 +276,13 @@ SV-06 (above) removed the seat-indexed ballot mapping. It did not make anonymous
 Remediation:
 - **Voter secret and nullifier.** A voter secret is enrolled as `Poseidon(1, s)` in the panel leaf. The nullifier is `Poseidon(2, s, coiFlag, epoch, chainId, contract)`.
 - **One leaf per (lane, seat).** The leaf position is bound to `coiFlag * 512 + seatId`. Seat numbers are per lane, matching `isCohortSeatClaimed`. A seat that did not enrol may only vote named.
-- **Private DKIM key.** The key is proven to be in a Safe-approved key set. This replaces SV-07's `isValidDkimKeyHash` / `setDkimKeyHashes` with `isValidDkimKeyRoot` / `setDkimKeyRoots`.
+- **Private DKIM key for anonymous ballots.** An anonymous ballot proves its key is in a Safe-approved key set and publishes only the root (`isValidDkimKeyRoot` / `setDkimKeyRoots`). A named ballot still publishes the key hash, checked against SV-07's `isValidDkimKeyHash` / `setDkimKeyHashes`, so a key that does not match the seat's institution stays visible.
+- **Automatic replies refused.** The Cloudflare worker (and enrolment verification) refuses RFC 3834 auto-replies, which could echo an ENROLL or CLAIM Subject chosen by someone else from the panellist's mailbox.
 - **Blinded Subject.** The Subject commitment now includes a fresh private blinding.
 - **Client and app fixes.**
   - Payloads publish only `publicSeatId`.
-  - Voter keys are scoped per election and lane.
+  - Voter keys are scoped per election and lane (client library and app).
   - The client bundle keeps only `{ proof, publicSignals }` and checks them against the declared seat disclosure, lane and voter key.
   - Anonymous ballots carry no creation time, device details or stakeholder disclosure.
 
-Design, soundness argument and residual risks: [10_ANONYMITY_AND_ENROLLMENT.md](10_ANONYMITY_AND_ENROLLMENT.md). Tests: `circuits/test/panel.test.js`, `circuits/test/circuit.test.js` ((a) unlinkability, (b) double voting), `tests/ballot_box_anonymity_test.js` (client bundle), `test/PanelRegistryTest.t.sol` (`test_SameVoterCannotVoteTwiceAcrossNamedAndAnonymous`, `test_DkimKeyRootRotationBySafe`).
+Design, soundness argument and residual risks: [10_ANONYMITY_AND_ENROLLMENT.md](10_ANONYMITY_AND_ENROLLMENT.md). Tests: `circuits/test/panel.test.js`, `circuits/test/circuit.test.js` ((a) unlinkability, (b) double voting), `tests/ballot_box_anonymity_test.js` (client bundle), `tests/worker_test.js` (auto-replies), `test/PanelRegistryTest.t.sol` (`test_SameVoterCannotVoteTwiceAcrossNamedAndAnonymous`, `test_RevertOnUnregisteredDkimKeyHash`, `test_RevertOnUnregisteredDkimKeyRoot`, `test_DkimKeyRootRotationBySafe`, `test_DkimKeyHashRevocationBySafe`).
