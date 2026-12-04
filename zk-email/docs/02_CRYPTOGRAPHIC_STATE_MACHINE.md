@@ -12,7 +12,7 @@ To eliminate trusted intermediaries without subjecting academic panellists to cl
         │                                     │                            │                           │                             │
  2. User clicks "mailto:" or scans QR         │                            │                           │                             │
     To: verify-<nonce>@...                    │                            │                           │                             │
-    Subject: CLAIM:<seat>:<pk>:<coi> ────────>│                            │                           │                             │
+    Subject: CLAIM:<commitment> ─────────────>│                            │                           │                             │
                                               │ 3. MTA signs outbound mail │                           │                             │
                                               │    DKIM RSA-SHA256         │                           │                             │
                                               │───────────────────────────>│                           │                             │
@@ -46,14 +46,17 @@ To eliminate trusted intermediaries without subjecting academic panellists to cl
 
 Publishing plaintext academic emails or unsalted SHA-256 digests on-chain exposes researchers to automated dictionary-attack harvesting by spammers and bots.
 
-The protocol constructs a 9-depth binary Poseidon Merkle tree over 300 leaves ($2^9 = 512$ capacity). Each leaf is defined as:
+> **Implemented design (2026-12-04):** see [10_ANONYMITY_AND_ENROLLMENT.md](10_ANONYMITY_AND_ENROLLMENT.md).
+> The text below this note in sections 2 and 3 was the original target and is superseded.
 
-$$\text{Leaf}_i = \text{Poseidon}(\text{seat\_id}_i, \text{SHA256}(\text{canonical\_email}_i), \text{domain\_hash}_i)$$
+The panel tree has depth 10. The leaf at index $\text{coi\_flag} \cdot 512 + \text{seat\_id}$ is
+
+$$\text{Leaf} = \text{Poseidon}(\text{seat\_id}, \text{coi\_flag}, \text{Poseidon}(\text{packed\_from\_address}), \text{id\_commitment})$$
 
 Where:
-- $\text{seat\_id}_i \in [0..299]$: The deterministic seat index resulting from Simon's Condorcet selection ranking.
-- $\text{canonical\_email}_i$: The RFC 5321 lowercase, stripped email address of the researcher.
-- $\text{domain\_hash}_i$: $\text{Poseidon}(\text{canonical\_domain}_i)$, binding the institution (e.g., `umontreal.ca`).
+- $\text{seat\_id} \in [1..300]$: the seat number within its lane, as in `PanelRegistry.isCohortSeatClaimed` (the circuit allows up to 511). The circuit takes the Merkle path directions from its bits followed by the lane bit, so each (lane, seat) has exactly one leaf.
+- $\text{packed\_from\_address}$: the address exactly as the mail server emits it in `From:`.
+- $\text{id\_commitment} = \text{Poseidon}(1, \text{voter\_secret})$: registered by DKIM-signed email during enrolment, before the root is frozen. It is $0$ for a seat that did not enrol, which can then only cast a named ballot.
 
 The resulting `panelMerkleRoot` is stored as an immutable constant in [PanelRegistry.sol](file:///d:/workspace/dapp/zk-circuit/zk-email/contracts/PanelRegistry.sol) and pinned to IPFS.
 
@@ -61,12 +64,11 @@ The resulting `panelMerkleRoot` is stored as an immutable constant in [PanelRegi
 
 ## 3. Derived Seat Nullifier Formulation
 
-To enforce the constraint of **one ballot per claimed seat** while preserving zero-knowledge anonymity and preventing cross-election tracking, the circuit deterministically computes and outputs a nullifier:
+To enforce **one ballot per voter, lane and election** while keeping anonymous ballots unlinkable, the circuit outputs:
 
-$$\text{SeatNullifier} = \text{Poseidon}(\text{seat\_id}, \text{election\_epoch}, \text{dkim\_pubkey\_hash})$$
+$$\text{Nullifier} = \text{Poseidon}(2, \text{voter\_secret}, \text{coi\_flag}, \text{election\_epoch}, \text{chain\_id}, \text{verifying\_contract})$$
 
-- $\text{election\_epoch}$: Integer identifier for the active vote cycle (e.g., `202610`).
-- $\text{dkim\_pubkey\_hash}$: Poseidon commitment to the university's active RSA public key modulus $N$.
+Without the voter secret nobody can link it to a seat. The original design hashed only public values ($\text{seat\_id}$ and the election scope), so anyone could recompute it for every seat. A seat that did not enrol uses $\text{Poseidon}(3, \text{seat\_id}, \ldots)$ and may only cast a named ballot. The DKIM key is no longer a public input: the proof shows it is in the Safe-approved key set with public root $\text{dkim\_key\_root}$.
 
 On-chain, `PanelRegistry.sol` tracks `isNullifierSpent[seatNullifier] = true`. Re-submissions of the same nullifier within the same epoch revert with `NullifierAlreadySpent(nullifier)` (SV-03).
 
@@ -153,16 +155,16 @@ The on-chain verification and state transition logic is executed by [PanelRegist
 ### 5.1 Verification Checklist & Invariant Gates
 
 1. **Voting Window Check:** `block.timestamp <= votingClosesAt`.
-2. **Public Input Invariants (SV-07):**
-   - `publicInputs[0] == panelMerkleRoot`
-   - `publicInputs[8] == electionEpoch`
-   - `isValidDkimKeyHash[publicInputs[1]] == true`
-   - `publicInputs[6] <= MAX_PANEL_SEATS` (300)
-   - `publicInputs[7] <= 1` (`rawCoiFlag`)
+2. **Public Input Invariants (SV-07, SV-19, SV-20; indices per `PublicSignals`):**
+   - `publicInputs[1] == panelMerkleRoot`
+   - `publicInputs[9] == electionEpoch`, `publicInputs[10] == block.chainid`, `publicInputs[11] == address(this)`
+   - `isValidDkimKeyRoot[publicInputs[2]] == true` (DKIM key-set root; the key itself stays private)
+   - `publicInputs[7] <= MAX_PANEL_SEATS` (300)
+   - `publicInputs[8] <= 1` (`rawCoiFlag`)
 3. **Cohort Separation & 300-Seat Cap (SV-12, SV-17):**
    - If `coiFlag == 0` (Scientific Vote 1), verifies `totalScientificBallots < MAX_PANEL_SEATS`.
    - If `publicSeatId != 0`, checks `!isCohortSeatClaimed[coiFlag][publicSeatId]`. Stakeholders (`coiFlag == 1`) claim seats in cohort 1, preventing lockouts of independent scientists (`coiFlag == 0`).
-4. **Nullifier Double-Claim Check (SV-03):** `!isNullifierSpent[publicInputs[9]]`.
+4. **Nullifier Double-Claim Check (SV-03, SV-20):** `!isNullifierSpent[publicInputs[0]]`. One nullifier per voter, lane and election, whether the ballot is named or anonymous.
 5. **Key Limb Binding (SV-03):** `voterPubkey` must be 65 bytes (`0x04 || X || Y`) with $(X \gg 128) == \text{pk0}$, $(X \ \& \ 2^{128}-1) == \text{pk1}$, $(Y \gg 128) == \text{pk2}$, and $(Y \ \& \ 2^{128}-1) == \text{pk3}$.
 6. **Strict ECDSA (r, s) Range Bounds & Low-$s$ (SV-10, SV-16):**
    - $r \in (0, P256\_N)$

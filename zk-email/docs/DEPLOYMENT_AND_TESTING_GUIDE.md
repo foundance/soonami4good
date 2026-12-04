@@ -35,10 +35,11 @@ The system operates across four decoupled, defense-in-depth infrastructure pilla
 ```
 
 ### Core Security Invariants Enforced During Deployment
-1. **Zero Secret Custody (Slide 10):** The relayer and Cloudflare worker never possess private keys, voting secrets, or voter identity commitments. Private keys are generated locally via `crypto.subtle` in non-exportable browser storage.
+1. **Zero Secret Custody (Slide 10):** The relayer and Cloudflare worker never possess private keys or voter secrets. They relay enrolment emails, whose identity commitments are public anyway. Private keys are generated locally via `crypto.subtle` in non-exportable browser storage.
 2. **Deterministic Immutability:** UI and circuits are deployed to content-addressed storage (CIDv1 base32) and anchored permanently to Arweave. ENS `rationalprocess.eth` points to this CID via EIP-1577.
 3. **Sound On-Chain Double-Spend Protection:** Each ballot consumes an in-circuit derived nullifier:
-   $$\text{Nullifier} = \text{Poseidon}(\text{IdentitySecret}, \text{ElectionEpoch}, \text{ChainId})$$
+   $$\text{Nullifier} = \text{Poseidon}(2, \text{VoterSecret}, \text{CoiFlag}, \text{ElectionEpoch}, \text{ChainId}, \text{VerifyingContract})$$
+   (`VoterSecret` is enrolled as `Poseidon(1, VoterSecret)` in the panel leaf; see [10_ANONYMITY_AND_ENROLLMENT.md](10_ANONYMITY_AND_ENROLLMENT.md).)
    Double-claiming or double-voting on-chain is cryptographically prevented.
 4. **Emergency Governance (Slide 11 & 13):** Contract pause and treasury controls are governed by a Gnosis Safe 3-of-5 multisig equipped with Zodiac Roles and funded by Rethink Finance vault yield.
 

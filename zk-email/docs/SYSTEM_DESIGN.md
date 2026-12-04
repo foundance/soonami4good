@@ -91,16 +91,22 @@ To counteract citation inflation and multi-hundred-author conference papers:
 ### 3.1 Salted Commitment Tree Construction
 To prevent adversarial bots from dictionary-attacking and deanonymizing the 300 academic email addresses, leaves in the panel manifest are constructed using Poseidon hashing:
 
-$$\text{Leaf}_i = \text{Poseidon}(\text{seat\_id}_i, \text{SHA256}(\text{canonical\_email}_i), \text{domain\_hash}_i)$$
+$$\text{Leaf}_i = \text{Poseidon}(\text{seat\_id}_i, \text{coi\_flag}_i, \text{Poseidon}(\text{packed\_email}_i), \text{id\_commitment}_i)$$
 
-* `seat_id`: Explicit integer index $[0..299]$.
-* `canonical_email`: Lowercase, stripped RFC 5321 address.
-* `domain_hash`: Poseidon hash of the canonical university domain (e.g., `umontreal.ca`).
+(Implemented 2026-12-04; `id_commitment = Poseidon(1, voter_secret)` from enrolment, or 0. See [10_ANONYMITY_AND_ENROLLMENT.md](10_ANONYMITY_AND_ENROLLMENT.md).)
+
+* `seat_id`: seat number within its lane, $[1..300]$. The leaf sits at index `coi_flag * 512 + seat_id`, and the circuit binds the leaf position to the seat and lane.
+* `coi_flag`: lane ($0$ = Vote 1, $1$ = Vote 2).
+* `packed_email`: the address exactly as the mail server emits it in `From:` (case-sensitive), packed 31 bytes per field element.
+* `id_commitment`: the enrolled voter's identity commitment, or $0$ for a seat that did not enrol (named ballots only).
+* An unsalted address hash still lets anyone confirm a guessed address; it does not link ballots to seats.
 
 ### 3.2 Seat Nullifier Derivation
 To guarantee that a seat cannot be claimed multiple times while maintaining zero-knowledge voter unlinkability across future voting epochs:
 
-$$\text{Nullifier} = \text{Poseidon}(\text{seat\_id}, \text{election\_epoch}, \text{dkim\_pubkey\_hash})$$
+$$\text{Nullifier} = \text{Poseidon}(2, \text{voter\_secret}, \text{coi\_flag}, \text{election\_epoch}, \text{chain\_id}, \text{verifying\_contract})$$
+
+A nullifier built only from the seat and public values, as originally drafted here, can be recomputed for every seat. That links every anonymous ballot to its seat.
 
 ---
 

@@ -252,4 +252,36 @@ All remediations have been verified using automated integration, deployment, and
 - [PanelRegistryTest.t.sol](file:///d:/workspace/dapp/zk-circuit/zk-email/test/PanelRegistryTest.t.sol): **9 / 9 Foundry tests passing (100% success)** on EVM compiler (Solc 0.8.24 Cancun), verifying point-at-infinity rejection, cohort seat separation, invalid Merkle root / epoch / seat / COI reverts, and strict ECDSA bounds.
 - [deployment_engine_test.js](file:///d:/workspace/dapp/zk-circuit/zk-email/tests/deployment_engine_test.js): **22 / 22 tests passing (100% success)** for IPFS, Cloudflare, and EVM multi-target atomic deployments.
 
+---
 
+## 8. Anonymity Linkage (SV-20, 2026-12-04)
+
+| Finding ID | Severity | Target | Title & Impact Summary | Status |
+|:---|:---|:---|:---|:---|
+| **SV-20** | **HIGH** | circuit, `PanelRegistry.sol`, client, app | Anonymous ballots (`publicSeatId == 0`) were linkable to their seat. See the paths below. | **FIXED in code** (needs enrolment phase and trusted setup) |
+
+Linkage paths:
+1. The nullifier `Poseidon(seatId, coiFlag, epoch, chainId, contract)` could be recomputed for every seat.
+2. The public `dkimPubkeyHash` revealed the institution.
+3. The Subject commitment had no blinding, so the claim email could be matched to the ballot.
+4. The client signed `seat_id` into anonymous ballots, and the app bundle carried the institution domain.
+   The app also signed the stakeholder disclosure (organisation, role), device details and the exact
+   sealing time into anonymous ballots, and the client attached the prover output verbatim.
+5. One voter key was reused across elections. Within an election, a voter holding a seat in each lane
+   would have used one key for both ballots, so a named ballot in one lane identified an anonymous
+   ballot in the other.
+
+SV-06 (above) removed the seat-indexed ballot mapping. It did not make anonymous ballots unlinkable, because the nullifier itself identified the seat.
+
+Remediation:
+- **Voter secret and nullifier.** A voter secret is enrolled as `Poseidon(1, s)` in the panel leaf. The nullifier is `Poseidon(2, s, coiFlag, epoch, chainId, contract)`.
+- **One leaf per (lane, seat).** The leaf position is bound to `coiFlag * 512 + seatId`. Seat numbers are per lane, matching `isCohortSeatClaimed`. A seat that did not enrol may only vote named.
+- **Private DKIM key.** The key is proven to be in a Safe-approved key set. This replaces SV-07's `isValidDkimKeyHash` / `setDkimKeyHashes` with `isValidDkimKeyRoot` / `setDkimKeyRoots`.
+- **Blinded Subject.** The Subject commitment now includes a fresh private blinding.
+- **Client and app fixes.**
+  - Payloads publish only `publicSeatId`.
+  - Voter keys are scoped per election and lane.
+  - The client bundle keeps only `{ proof, publicSignals }` and checks them against the declared seat disclosure, lane and voter key.
+  - Anonymous ballots carry no creation time, device details or stakeholder disclosure.
+
+Design, soundness argument and residual risks: [10_ANONYMITY_AND_ENROLLMENT.md](10_ANONYMITY_AND_ENROLLMENT.md). Tests: `circuits/test/panel.test.js`, `circuits/test/circuit.test.js` ((a) unlinkability, (b) double voting), `tests/ballot_box_anonymity_test.js` (client bundle), `test/PanelRegistryTest.t.sol` (`test_SameVoterCannotVoteTwiceAcrossNamedAndAnonymous`, `test_DkimKeyRootRotationBySafe`).

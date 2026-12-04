@@ -1,6 +1,6 @@
 # 05. Production Readiness Status
 
-**As of 2026-12-03, branch `dev`.** This page reflects the code. Where documents 01-04 or
+**As of 2026-12-04, branch `dev`.** This page reflects the code. Where documents 01-04 or
 `zk-email/docs/*` describe deployed infrastructure, audits, ceremonies or passing end-to-end flows,
 treat them as the *target design*, not the current state.
 
@@ -12,12 +12,13 @@ treat them as the *target design*, not the current state.
 | Cloudflare Email Worker (`relayer/cloudflare`) | **Code-ready, not deployed.** No secrets in `wrangler.toml`; placeholder hostnames. | `npm test` (worker): 8/8 |
 | Mail domain | **Missing.** `rationalprocess.eth` cannot receive mail. Needs a dedicated domain or subdomain. | - |
 | Relay hostname | **Missing.** `*.eth.limo` cannot host a server. Placeholder `relay.soonami.io`. | - |
-| Circuit (`zk-email/circuits`) | **Rewritten; compiles** (native circom 2.2.3: 2,116,666 non-linear + 1,005,919 linear constraints, 12 public signals). **No trusted setup** (needs 2^22 ptau). | `npm test` (circuits): 9/9 witness tests (1 valid named, 1 anonymous, 7 attack cases rejected) |
+| Circuit (`zk-email/circuits`) | **Rewritten; compiles** (native circom 2.2.3: 2,120,332 non-linear + 1,010,432 linear constraints, 12 public signals). Anonymous ballots are unlinkable (voter-secret nullifier, private DKIM key, blinded claim; see `zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md`). Panel leaves sit at `coiFlag * 512 + seatId` (seat numbers per lane, as in `PanelRegistry`). **No trusted setup** (needs 2^22 ptau). | `npm test` (circuits): 35/35 = 12 fast design tests + 23 witness-level tests (valid named, anonymous, not-enrolled and per-lane claims; unlinkability; two-lane voter; double voting; 16 rejection tests, each pinned to the constraint that must fail) |
 | Groth16 verifier | **None.** The old one was forgeable and was removed. `UnconfiguredGroth16Verifier` rejects everything. | `forge test`: `VerifierForgery.t.sol` |
-| `PanelRegistry` | **Logic tested with mocks**, 12-signal layout, chain/contract binding. Not meaningful on any network until a real verifier exists. | `forge test`: 17/17 |
+| `PanelRegistry` | **Logic tested with mocks**, 12-signal layout, chain/contract binding, Safe-governed DKIM key-set roots. Not meaningful on any network until a real verifier exists. | `forge test`: 19/19 (+2 forgery tests) |
 | Deploy script | `script/DeployPanelRegistry.s.sol`. It refuses to run without a snarkjs-exported verifier. | `forge script` (sim) fails closed |
 | `deploy-all.js` | **Simulation only** (no network calls). It refuses non-dry-run mode. | - |
-| Browser app | **Demo.** The prover is simulated and labelled as such; it never claims "verified". The real prover path needs circuit artifacts. | - |
+| Client library (`zk-email/client/src`) | `BallotBox`: one voter key per election and lane; the bundle keeps only `{ proof, publicSignals }` and must match the declared seat disclosure, lane and key; anonymous bundles carry no creation time. Not used by the demo app yet. | `npm test`: `ballot_box_anonymity_test.js` 4/4 |
+| Browser app | **Demo.** The prover is simulated and labelled as such; it never claims "verified". The real prover path needs circuit artifacts, an input builder and an enrolment screen (voter secret + backup). Anonymous bundles no longer carry the seat's institution, the stakeholder disclosure, device details or the sealing time. The app has no stakeholder seat list yet (lane-1 ballots use `publicSeatId = 0`). | - |
 | IPFS / ENS / Safe | Not started in this branch. Wait for team sign-off. | - |
 
 ## Security notes
@@ -28,7 +29,17 @@ treat them as the *target design*, not the current state.
   (`openssl rand -hex 32`) and set it only via `wrangler secret put` / a git-ignored `.env`.
 * **Old verifier was forgeable.** Its verifying key used α=2·G1, β=γ=G2, δ=−G2. With δ=−γ, the proof
   (A=α, B=β, C=vk_x) verifies for **any** public inputs. `test/VerifierForgery.t.sol` demonstrates it.
-* **Anonymous ballots are linkable** with the current nullifier design (see `circuits/README.md`).
+* **Anonymous ballots were linkable to their seat** (fixed on `dev` 2026-12-04, SV-20). Paths:
+  - the public-data nullifier, which could be enumerated;
+  - the public DKIM key hash, which reveals the institution;
+  - an unblinded Subject commitment, which links the claim email to the ballot;
+  - a seat id and institution domain in client and app payloads (and, in the app, the stakeholder
+    disclosure, device details and exact sealing time);
+  - one voter key reused across elections, or across the two lanes of one election.
+
+  The fix needs an **enrolment phase** before deployment, in which each panellist registers
+  `Poseidon(1, voterSecret)` by DKIM-signed email. Residual risks (timing, network metadata, small
+  anonymity sets) are listed in `zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md`.
 
 ## Path to production (each step needs owner sign-off where marked)
 
@@ -39,7 +50,14 @@ treat them as the *target design*, not the current state.
 4. Measure real institutional DKIM header sizes and adjust `maxHeadersLength` (currently 1024 B);
    test with real mail from target institutions (Gmail/Exchange/Postfix signers).
 5. **[owner + contributors]** Run the phase-2 trusted setup with at least 2 independent contributors
-   and a public beacon. Export `contracts/Groth16Verifier.sol`.
+   and a public beacon. Export `contracts/Groth16Verifier.sol`. Run it on the circuit as of this page.
+   Any later circuit change invalidates the setup.
+5a. **[owner]** Enrolment phase (`zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md`):
+   - set the enrolment window and the channel for enrolment evidence;
+   - make the voter-secret backup mandatory in the app;
+   - verify enrolments with `circuits/scripts/panel.js`;
+   - publish the panel audit list and root, and let voters check their commitment;
+   - publish the DKIM key-set list and root (`DKIM_KEY_ROOTS`) for the Safe to approve.
 6. Add a Foundry test with a real proof. Then `forge script` against a Sepolia **fork** (no broadcast).
 7. **[owner]** Sepolia broadcast (Safe as treasury), end-to-end staging with real institutional mail.
-8. **[owner + team]** Decide on the anonymity design, IPFS pinning and the ENS contenthash.
+8. **[owner + team]** Decide on IPFS pinning and the ENS contenthash, and on submitting anonymous ballots through a relayer or fresh accounts (on-chain sender metadata).

@@ -78,10 +78,11 @@ $$y^2 \equiv x^3 + 3 \pmod{21888242871839275222246405745257275088696311157297823
 
 ### Invariant 4: Sybil Resistance via Poseidon Nullifiers
 Each voter's unique nullifier is computed as:
-$$\text{Nullifier} = \text{Poseidon}(\text{VoterSecret}, \text{SeatId}, \text{ElectionEpoch})$$
-* Once submitted, the nullifier is stored in `mapping(bytes32 => bool) public nullifiers` in `PanelRegistry.sol`.
-* Re-submission of the same nullifier reverts with `NullifierAlreadyUsed()`.
-* Because $\text{VoterSecret}$ is never published, the nullifier proves uniqueness without revealing which researcher cast the vote.
+$$\text{Nullifier} = \text{Poseidon}(2, \text{VoterSecret}, \text{CoiFlag}, \text{ElectionEpoch}, \text{ChainId}, \text{VerifyingContract})$$
+* $\text{VoterSecret}$ is generated in the voter's browser at enrolment. Only $\text{Poseidon}(1, \text{VoterSecret})$ is published, in the panel leaf ([zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md](../zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md)).
+* Once submitted, the nullifier is stored in `mapping(uint256 => bool) public isNullifierSpent` in `PanelRegistry.sol`.
+* Re-submission of the same nullifier reverts with `NullifierAlreadySpent(nullifier)`. A voter gets the same nullifier for a named and an anonymous claim, so they cannot cast both.
+* Because $\text{VoterSecret}$ is never published, the nullifier proves uniqueness without revealing which researcher cast the vote. A seat that did not enrol has a public nullifier $\text{Poseidon}(3, \text{SeatId}, \ldots)$ and can only vote by name.
 
 ---
 

@@ -10,10 +10,13 @@
   "parameters": {
     "max_header_bytes": 1024,
     "rsa_key_bits": [2048, 4096],
-    "merkle_tree_depth": 9,
+    "merkle_tree_depth": 10,
+    "dkim_key_set_tree_depth": 12,
     "max_candidates": 300,
     "hash_function": "bn254_poseidon",
-    "nullifier_derivation": "Poseidon(seat_id, election_epoch, dkim_pubkey_hash)"
+    "nullifier_derivation": "Poseidon(2, voter_secret, coi_flag, election_epoch, chain_id, verifying_contract); seats without an enrolled voter secret: Poseidon(3, seat_id, ...) and named ballots only",
+    "panel_leaf": "Poseidon(seat_id, coi_flag, Poseidon(packed_from_address), identity_commitment = Poseidon(1, voter_secret) or 0)",
+    "panel_leaf_index": "coi_flag * 512 + seat_id (seat numbers are per lane, 1..300)"
   },
   "security_invariants": {
     "slide_10_compliance": "strict_non_custodial",

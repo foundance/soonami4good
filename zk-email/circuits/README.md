@@ -3,23 +3,42 @@
 `circom/email_ballot_verifier.circom` is the zk-email circuit behind `PanelRegistry.claimAndCastBallot`.
 It replaces an earlier draft that did not compile and was unsound (seat, cohort and voter key were
 free witnesses not bound to the signed email; the regex helpers only checked that a prefix existed).
+Since 2026-12-04 an anonymous ballot can no longer be linked to its seat. Design, threat model and
+residual risks: [`docs/10_ANONYMITY_AND_ENROLLMENT.md`](../docs/10_ANONYMITY_AND_ENROLLMENT.md).
 
 ## What the circuit proves
 
-Without revealing the email or the voter's address:
+Without revealing the email, the voter's address, the seat (for anonymous ballots), the institution's
+DKIM key, the voter secret or the Subject blinding:
 
 1. **DKIM.** An RSA-2048 / SHA-256 signature over the DKIM-canonicalised signed header block verifies
-   under a key whose `PoseidonLarge(121,17)` hash is the public `dkimPubkeyHash`. The contract checks
-   this hash against its allow-list. The body-hash check is disabled because the Cloudflare worker
-   discards bodies.
-2. **Membership.** The signed `From:` address is in the panel tree at leaf
-   `Poseidon(seatId, coiFlag, Poseidon(packBytes(address)))` (depth 10, Poseidon(2) nodes).
+   under a key whose `PoseidonLarge(121,17)` hash is a leaf of the DKIM key-set tree (depth 12) with
+   public root `dkimKeyRoot`. The contract checks that root against its Safe-governed allow-list. The
+   body-hash check is disabled because the Cloudflare worker discards bodies.
+2. **Membership.** The panel tree (depth 10) holds, at leaf index `coiFlag * 512 + seatId`, the leaf
+   `Poseidon(seatId, coiFlag, Poseidon(packBytes(address)), idCommitment)` for the signed `From:`
+   address. Seat numbers are per lane (1..300, as `PanelRegistry.isCohortSeatClaimed`). The Merkle
+   path directions are the 9 bits of `seatId` followed by the lane bit, so each (lane, seat) has
+   exactly one leaf.
 3. **Authorisation.** The signed `Subject:` starts with `SV-AI-2026-CLAIM:` followed by the canonical
    64-hex encoding of
-   `Poseidon(voterPk[0..3], publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract)`.
-   This means the mailbox owner authorised this voter key, lane, epoch, chain and contract.
-4. **Seat disclosure.** `publicSeatId ∈ {0, seatId}`: either a named ballot, or seat 0 (see limitations).
-5. **Nullifier.** `seatNullifier = Poseidon(seatId, coiFlag, electionEpoch, chainId, verifyingContract)`.
+   `Poseidon(voterPk[0..3], publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract, claimBlinding)`.
+   The mailbox owner therefore authorised this voter key, lane, epoch, chain and contract. The private
+   random `claimBlinding` means nobody who sees the email can recompute it from a published ballot.
+4. **Seat disclosure.** `publicSeatId ∈ {0, seatId}`: either a named ballot or an anonymous one (seat 0).
+5. **Voter secret.** For an enrolled seat, `idCommitment = Poseidon(1, voterSecret)` and the prover knows
+   `voterSecret`. A seat that did not enrol has `idCommitment = 0` and may only cast a named ballot.
+6. **Nullifier.**
+   - Enrolled seat: `nullifier = Poseidon(2, voterSecret, coiFlag, electionEpoch, chainId, verifyingContract)`.
+     It cannot be computed from public data, and it is the same for all of the voter's claims in a lane
+     and election.
+   - Seat that did not enrol: `nullifier = Poseidon(3, seatId, coiFlag, electionEpoch, chainId, verifyingContract)`.
+
+Voters enrol before the panel root is frozen: they mail `SV-AI-2026-ENROLL:<hex of Poseidon(1, secret)>`
+through the same worker and relay. The coordinator verifies enrolments with `scripts/panel.js` and
+builds the tree with `scripts/inputs.js` `buildPanelTree()` (see the design doc). An address that
+holds a seat in each lane enrols once; the commitment applies to both seats, and the nullifier
+includes the lane.
 
 ### Public signals (snarkjs order)
 
@@ -27,26 +46,27 @@ The order must match `contracts/IGroth16Verifier.sol` → `PublicSignals`:
 
 | idx | signal | idx | signal |
 |---|---|---|---|
-| 0 | seatNullifier (output) | 7 | publicSeatId |
+| 0 | nullifier (output) | 7 | publicSeatId |
 | 1 | panelMerkleRoot | 8 | coiFlag |
-| 2 | dkimPubkeyHash | 9 | electionEpoch |
+| 2 | dkimKeyRoot (DKIM key-set root, not the key) | 9 | electionEpoch |
 | 3-6 | voterPubkey X hi, X lo, Y hi, Y lo (128-bit limbs) | 10 | chainId |
 | | | 11 | verifyingContract |
 
 `test/circuit.test.js` asserts this layout against the witness.
 
-### Known limitations (owner decision needed)
+### Known limitations
 
-- **Anonymous ballots are linkable.** The nullifier depends only on public data, so anyone can
-  enumerate the ≤1024 seats and link a `publicSeatId = 0` ballot to its seat. Real anonymity needs
-  a voter-held secret committed in the leaf (Semaphore-style identity commitment). That is a protocol
-  change for the panel-registration process.
+- **Enrolment is a new operational phase.** It must close before deployment (the root is immutable). An
+  enrolled voter who loses their secret cannot vote, not even named, so the app must enforce a backup.
 - **Exact address match.** The From address is hashed exactly as signed and is case-sensitive.
   The tree builder must use the form the mail server emits.
-- **No domain binding.** Nothing binds the DKIM signing domain to the From domain beyond the
-  allow-list. Only allow-list institutional keys.
+- **No in-circuit domain binding.** The circuit does not bind the DKIM signing domain to the From
+  domain beyond the key-set allow-list. Enrolment checks `d=` alignment off-chain. An enrolled seat
+  also needs the voter secret, so a foreign allow-listed key alone cannot vote for it. A seat that did
+  not enrol still depends on the allow-list only.
 - **Header size.** Signed headers are capped at 1024 bytes after SHA padding. Exchange/Outlook
   signatures can exceed that; measure real institutional mail before fixing the parameter.
+- **Metadata.** Timing, network and on-chain sender metadata are outside the circuit (see the design doc).
 - `circuits/noir/` is an unmaintained experiment and is not wired to the contracts.
 
 ## Toolchain (project-local, nothing global)
@@ -57,7 +77,8 @@ npm ci                 # snarkjs, circomlib, circomlibjs, @zk-email/* (and circo
 # Native circom, installed into ./.tools (git-ignored); ~2 min with a Rust toolchain:
 cargo install --locked --git https://github.com/iden3/circom --tag v2.2.3 --root ./.tools circom
 npm run compile        # -> build/email_ballot_verifier.{r1cs,sym} + build/email_ballot_verifier_js/*.wasm
-npm test               # witness-level tests: one valid claim + 8 attack cases
+npm test               # fast design tests + witness-level tests (valid claims, unlinkability,
+                       # double voting, attack cases); npm run test:fast skips the circuit
 SV_R1CS_CHECK=1 npm test   # additionally checks the valid witness against the r1cs (slow)
 ```
 
@@ -72,7 +93,7 @@ and the transcript must be published.
 
 ```bash
 cd zk-email/circuits/build
-npx snarkjs r1cs info email_ballot_verifier.r1cs          # 3,122,585 constraints (2026-12-03) -> needs 2^22
+npx snarkjs r1cs info email_ballot_verifier.r1cs          # 3,130,764 constraints (2026-12-04) -> needs 2^22
 # Phase 1: reuse the public PSE Perpetual Powers of Tau. Verify its hash against PSE's published
 # list before use. (The Hermez/zkevm Google bucket returned 403 on 2026-12-03.)
 curl -LO https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_22.ptau   # ~4.8 GB
@@ -95,7 +116,9 @@ npm test                                    # integration test switches to check
 
 A dev-only pipeline check exists: `node scripts/dev-setup.js <ptau>` (single contributor, NOT a
 trusted setup; writes `test/fixtures/DevSetupGroth16Verifier.sol`) then `node scripts/dev-e2e.js`
-(real proof -> `test/fixtures/DevE2EFixture.sol`).
+(two real proofs by the same enrolled voter, anonymous then named -> `test/fixtures/DevE2EFixture.sol`;
+the Foundry test expects the second to be rejected). `node scripts/dev-e2e.js --witness-only` checks
+the inputs without a zkey. The generated fixtures are git-ignored and must never be committed.
 
 Before any testnet deployment, add a Foundry test that verifies a proof generated with
 `snarkjs groth16 fullprove` from `test/circuit.test.js`'s fixture (use `snarkjs zkey export soliditycalldata`).
