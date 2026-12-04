@@ -122,7 +122,7 @@ became `NULLIFIER`, and `DKIM_PUBKEY_HASH` became `DKIM_KEY_ID`. In `PanelRegist
   `DKIM_KEY_ROOTS`). The root must commit to exactly the allow-listed hashes.
 
 The per-lane leaf position needs no contract change: `isCohortSeatClaimed[coiFlag][publicSeatId]` and
-`MAX_PANEL_SEATS = 300` already treat seat numbers as per lane. (The first draft of this fix bound the leaf
+`MAX_PANEL_SEATS` (300 then, 511 since 2026-12-04) already treat seat numbers as per lane. (The first draft of this fix bound the leaf
 to a global `seatId`, which would have left lane-1 seats unable to cast a named ballot.)
 
 ### 3.4 What the published ballot bundle may contain

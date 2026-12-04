@@ -27,7 +27,7 @@ The Foundry test suite validates Solidity state machine constraints, revert cond
   4. `test_RevertOnInvalidCoiFlag()`: Enforces valid Conflict-of-Interest disclosure ranges.
   5. `test_RevertOnInvalidEpoch()`: Confirms replay protection across election years.
   6. `test_RevertOnInvalidMerkleRoot()`: Prevents unauthorized participant trees from claiming seats.
-  7. `test_RevertOnInvalidSeatIdBounds()`: Checks boundary condition enforcement (`seatId < 300`).
+  7. `test_RevertOnInvalidSeatIdBounds()`: Checks boundary condition enforcement (`seatId <= 511`, the lane capacity; 300 until 2026-12-04).
   8. `test_VerifierRejectsPointAtInfinity()`: Checks curve pairing invariants against corrupted G1 inputs.
   9. `test_VerifierRejectsPointAtInfinityOnC()`: Checks point-at-infinity rejection on proof element $C$.
 

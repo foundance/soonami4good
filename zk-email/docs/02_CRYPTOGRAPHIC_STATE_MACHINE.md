@@ -132,9 +132,9 @@ The on-chain verification and state transition logic is executed by [PanelRegist
          - Merkle Root == panelRoot    2. Reject point-at-infinity (0,0)
          - Epoch == electionEpoch      3. F_r range checks (< R_MOD)
          - DKIM Hash in Whitelist      4. Linear combination:
-         - SeatId <= 300                  vk_x = IC_0 + Σ input[i] * IC_{i+1}
+         - SeatId <= 511                  vk_x = IC_0 + Σ input[i] * IC_{i+1}
          - CoiFlag <= 1                   (Skips ecMul if input[i] == 0)
-         - Vote 1 Cap < 300            5. 4-pair ecPairing (0x08):
+         - Vote 1 Cap < 511            5. 4-pair ecPairing (0x08):
          - Nullifier NOT spent            e(-A, B) * e(ALPHA, BETA) *
          - isCohortSeatClaimed == false   e(vk_x, GAMMA) * e(C, DELTA) == 1
       2. Key Limb Binding (pk0..pk3)             │
@@ -158,11 +158,11 @@ The on-chain verification and state transition logic is executed by [PanelRegist
 2. **Public Input Invariants (SV-07, SV-19, SV-20; indices per `PublicSignals`):**
    - `publicInputs[1] == panelMerkleRoot`
    - `publicInputs[9] == electionEpoch`, `publicInputs[10] == block.chainid`, `publicInputs[11] == address(this)`
-   - `publicInputs[7] <= MAX_PANEL_SEATS` (300)
+   - `publicInputs[7] <= MAX_PANEL_SEATS` (511, the lane capacity of the depth-10 panel tree; 300 until 2026-12-04)
    - anonymous ballot (`publicInputs[7] == 0`): `isValidDkimKeyRoot[publicInputs[2]] == true` (DKIM key-set root; the key itself stays private)
    - named ballot: `isValidDkimKeyHash[publicInputs[2]] == true` (the key hash, as before SV-20, so the key stays auditable against the seat)
    - `publicInputs[8] <= 1` (`rawCoiFlag`)
-3. **Cohort Separation & 300-Seat Cap (SV-12, SV-17):**
+3. **Cohort Separation & Seat Cap (SV-12, SV-17; cap 511 per lane since 2026-12-04, was 300):**
    - If `coiFlag == 0` (Scientific Vote 1), verifies `totalScientificBallots < MAX_PANEL_SEATS`.
    - If `publicSeatId != 0`, checks `!isCohortSeatClaimed[coiFlag][publicSeatId]`. Stakeholders (`coiFlag == 1`) claim seats in cohort 1, preventing lockouts of independent scientists (`coiFlag == 0`).
 4. **Nullifier Double-Claim Check (SV-03, SV-20):** `!isNullifierSpent[publicInputs[0]]`. One nullifier per voter, lane and election, whether the ballot is named or anonymous.

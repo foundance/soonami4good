@@ -10,7 +10,7 @@
 ## 1. Executive Summary & Context Analysis
 
 The Scientific Vote protocol operationalizes a decentralized, reproducible epistemic process across three distinct cohorts:
-1. **Vote 1 (Scientific Panel):** Exactly 300 pre-selected domain specialists selected via Simon's Condorcet-consistent bibliometric aggregation algorithm from OpenAlex. Must possess **no financial involvement** in the commercial sector being evaluated.
+1. **Vote 1 (Scientific Panel):** Exactly 300 pre-selected domain specialists selected via Simon's Condorcet-consistent bibliometric aggregation algorithm from OpenAlex. Must possess **no financial involvement** in the commercial sector being evaluated. (Update 2026-12-04, owner decision: the invitee list is Simon's selection result, provided by Simon himself and imported into the panel manifest's `selection` slot; the OpenAlex description here is not final. Lists may exceed 300: up to 511 seats per lane without a circuit change. See `panels/README.md`.)
 2. **Vote 2 (Stakeholder Panel):** Commercial, corporate, or invested practitioners with active financial exposure. Disclosures are published verbatim alongside submitted positions.
 3. **Vote 3 (General Public):** Unrestricted human voters verified strictly for uniqueness via privacy-preserving Proof-of-Personhood.
 

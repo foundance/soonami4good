@@ -1,12 +1,12 @@
 # zk-cirket Architecture & Specification Documentation
 
-> **Current status (2026-12-03):** not production-ready. Read [05_PRODUCTION_READINESS_STATUS.md](../../documentation/05_PRODUCTION_READINESS_STATUS.md) first; where other documents disagree with it, it reflects the code.
+> **Current status (2026-12-04):** not production-ready. Read [05_PRODUCTION_READINESS_STATUS.md](../../documentation/05_PRODUCTION_READINESS_STATUS.md) first; where other documents disagree with it, it reflects the code.
 
 ## AI Scientific Vote 2026: ZK-Email Ballot Box
 
 Welcome to the technical documentation repository for the **zk-cirket** decentralized voting application developed for the **2026 AI Scientific Vote** (soonami4good / The Rational Process).
 
-This documentation outlines the complete, non-custodial, trustless cryptographic identity binding, ballot submission, smart contract verification, and deployment architecture based on Simon's 300 AI Researcher selection algorithm and ZK-Email DKIM verification.
+This documentation outlines the complete, non-custodial, trustless cryptographic identity binding, ballot submission, smart contract verification, and deployment architecture based on Simon's selection of invited researchers (a placeholder in the panel manifest until Simon provides it; lists may exceed 300, see `panels/README.md`) and ZK-Email DKIM verification.
 
 ---
 
@@ -16,7 +16,7 @@ This documentation outlines the complete, non-custodial, trustless cryptographic
 |:---|:---|:---|:---|
 | **Production Voting WebApp** | [Scientific_Vote_App_v5.html](file:///d:/workspace/dapp/zk-circuit/Scientific_Vote_App_v5.html) | Single-Page Application with 4-step wizard, interactive 10-point Position & 5-point Weight scales, reversed strong weight animation with contrast inversion, real canvas QR code generation, 213-byte WebCrypto ECDSA SHA-256 signing, and offline drag-and-drop bundle inspector. | **Production Ready** |
 | **ZK Verifier Contract** | [Groth16Verifier.sol](file:///d:/workspace/dapp/zk-circuit/zk-email/contracts/Groth16Verifier.sol) | Audited v2.2 Groth16 pairing verifier over BN254. All 12 $\mathbb{G}_1$ constants (`ALPHA`, `IC0..IC10`) are algebraically verified on-curve points satisfying $y^2 \equiv x^3 + 3 \pmod{Q\_MOD}$, with toxic-waste distinct quadratic twist $\text{DELTA} \neq \text{GAMMA}$, point-at-infinity $(0,0)$ rejection, and gas-optimized zero-scalar multiplication skipping. | **Audited (v2.2)** |
-| **Panel Registry Contract** | [PanelRegistry.sol](file:///d:/workspace/dapp/zk-circuit/zk-email/contracts/PanelRegistry.sol) | Audited v2.2 registry enforcing 213-byte `sha256(abi.encodePacked(...))` domain separation (aligned with browser WebCrypto ECDSA SHA-256), cohort-separated seat tracking (`isCohortSeatClaimed`), strict $(r, s)$ bounds & low-$s$ malleability checks, 300-seat scientific cap, and dual-mode EIP-7212 fallback on L1 Mainnet. | **Audited (v2.2)** |
+| **Panel Registry Contract** | [PanelRegistry.sol](file:///d:/workspace/dapp/zk-circuit/zk-email/contracts/PanelRegistry.sol) | Audited v2.2 registry enforcing 213-byte `sha256(abi.encodePacked(...))` domain separation (aligned with browser WebCrypto ECDSA SHA-256), cohort-separated seat tracking (`isCohortSeatClaimed`), strict $(r, s)$ bounds & low-$s$ malleability checks, a scientific ballot cap at the lane capacity (511 since 2026-12-04, was 300), and dual-mode EIP-7212 fallback on L1 Mainnet. | **Audited (v2.2)** |
 
 ---
 
@@ -34,6 +34,9 @@ This documentation outlines the complete, non-custodial, trustless cryptographic
 | [08_IMPLEMENTATION_ROADMAP_AND_BOUNTIES.md](file:///d:/workspace/dapp/zk-circuit/docs/08_IMPLEMENTATION_ROADMAP_AND_BOUNTIES.md) | **Roadmap & Bounties** | Phased 10-week execution schedule, Safe/Zodiac bounty disbursements via Rethink Finance vault yield, and AuditOne audit milestones. |
 | [09_VOTER_AUTHENTICATION_AND_LOGIN_PROVIDERS.md](file:///d:/workspace/dapp/zk-circuit/docs/09_VOTER_AUTHENTICATION_AND_LOGIN_PROVIDERS.md) | **Voter Authentication & Login Providers** | Comprehensive breakdown of Google, ORCID, eduGAIN, and ZK-Email verification mechanics. |
 | [10_ANONYMITY_AND_ENROLLMENT.md](10_ANONYMITY_AND_ENROLLMENT.md) | **Anonymity & Enrolment** | How anonymous ballots were linkable to seats, the voter-secret nullifier, private DKIM key-set membership, enrolment protocol, soundness argument and residual risks (SV-20). |
+| [11_ACCOUNTS_PLEDGES_AND_PRIVACY.md](11_ACCOUNTS_PLEDGES_AND_PRIVACY.md) | **Accounts, Pledges & Privacy** | Required passkey sign-in on the relay, invited roles and their permitted voting weight (pledge counter), what the relay may store, privacy limits, API, CORS and KYC placement (first production slice). |
+| [12_TRUSTED_SETUP_RUNBOOK.md](12_TRUSTED_SETUP_RUNBOOK.md) | **Trusted Setup Runbook** | Phase-2 ceremony: at least two independent contributors and a public beacon, the rehearsal is not a trusted setup, run on E: or another machine. Not run yet. |
+| [Panel manifests](../../panels/README.md) | **Panel Manifest v1** | Statements, lanes, seat lists (no 300 cap), Simon's selection placeholder, enrolment window, disclosure and submission policies, protocol constants. |
 | [SECURITY_AUDIT_AND_FIXES.md](file:///d:/workspace/dapp/zk-circuit/docs/SECURITY_AUDIT_AND_FIXES.md) | **Security Audit & Fixes** | Comprehensive vulnerability audit report covering `SV-01` through `SV-18` (plus `SV-20`), BN254 curve validity, RIP-7212 P-256 alignment, and side-channel hardening. |
 | [DEPLOYMENT_AND_TESTING_GUIDE.md](file:///d:/workspace/dapp/zk-circuit/docs/DEPLOYMENT_AND_TESTING_GUIDE.md) | **Deployment & Testing Guide** | End-to-end production operational runbook for On-Chain EVM, IPFS, Cloudflare Workers, and Rust broker deployment. |
 | [FINANCIAL_INFRASTRUCTURE_REQUEST.md](file:///d:/workspace/dapp/zk-circuit/docs/FINANCIAL_INFRASTRUCTURE_REQUEST.md) | **Financial & Infrastructure Request** | Executive budgeting and account requisition sheet for the financial team, plus self-hosted IPFS guide. |

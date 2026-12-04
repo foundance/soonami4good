@@ -110,6 +110,7 @@ Before smart contracts are deployed to production, the participant manifest and 
    ```bash
    node zk-email/scripts/generate_panel_manifest.js --source openalex --seats 300
    ```
+   **Update 2026-12-04:** `generate_panel_manifest.js` does not exist. The panel manifest is `panels/<panel_id>/manifest.json` (format: `panels/README.md`); Simon's selection result goes into its `selection` slot; lists are not capped at 300 (up to 511 seats per lane). The root is built with `zk-email/circuits/scripts/inputs.js buildPanelTree()` after enrolment.
 2. Submit a formal **Foundance Governance Proposal (FGP)** on `foundance.org` specifying:
    - The SHA-256 hash of the complete OpenAlex participant manifest.
    - The Poseidon Merkle root (`0x9f3c4b8a2d10...e011`).

@@ -5,6 +5,8 @@
 
 ---
 
+> **v1 decision (2026-12-04):** sign-in is required and uses passkeys (WebAuthn) on the relay account module only; ORCID, eduGAIN, Google, GitHub and email links are not offered in v1. Invited roles (academic, think tank, public) and their permitted voting weight come from invitation codes. Design, API and privacy limits: [11_ACCOUNTS_PLEDGES_AND_PRIVACY.md](11_ACCOUNTS_PLEDGES_AND_PRIVACY.md). The provider analysis below is background.
+
 ## 1. The Core Architectural Axiom: Sign-In ≠ Panel Qualification
 
 In the **2026 AI Scientific Vote (`zk-cirket`)**, a foundational separation of concerns governs user authentication:
@@ -113,7 +115,7 @@ In [PanelRegistry.sol](file:///d:/workspace/dapp/zk-circuit/zk-email/contracts/P
 require(publicInputs[0] == panelMerkleRoot, "PanelRegistry: Invalid Merkle Root");
 
 // 2. Enforce seat bounds [0..299]
-require(seatId < 300, "PanelRegistry: Seat ID exceeds panel size (300)");
+require(seatId <= 511, "PanelRegistry: Seat ID exceeds lane capacity (511)"); // MAX_PANEL_SEATS; was 300
 
 // 3. Double-claim / Double-spend prevention
 require(!isNullifierSpent[nullifier], "PanelRegistry: Seat nullifier already spent");
