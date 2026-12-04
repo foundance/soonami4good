@@ -12,11 +12,12 @@
     "rsa_key_bits": [2048, 4096],
     "merkle_tree_depth": 10,
     "dkim_key_set_tree_depth": 12,
-    "max_candidates": 300,
+    "max_seats_per_lane": 511,
+    "max_seats_per_lane_note": "Lane capacity of the depth-10 panel tree (PanelRegistry.MAX_PANEL_SEATS). Invitee lists may exceed 300; more than 511 seats in one lane needs a deeper tree, a circuit change and a new trusted setup.",
     "hash_function": "bn254_poseidon",
     "nullifier_derivation": "Poseidon(2, voter_secret, coi_flag, election_epoch, chain_id, verifying_contract); seats without an enrolled voter secret: Poseidon(3, seat_id, ...) and named ballots only",
     "panel_leaf": "Poseidon(seat_id, coi_flag, Poseidon(packed_from_address), identity_commitment = Poseidon(1, voter_secret) or 0)",
-    "panel_leaf_index": "coi_flag * 512 + seat_id (seat numbers are per lane, 1..300)",
+    "panel_leaf_index": "coi_flag * 512 + seat_id (seat numbers are per lane, 1..511)",
     "dkim_public_signal": "anonymous ballot: root of the allow-listed DKIM key set; named ballot: the DKIM key hash"
   },
   "security_invariants": {

@@ -10,7 +10,9 @@ import {
   buildDkimKeyTree, buildPanelTree, bytesToBigInt, claimCommitment, dkimKeyHash, enrollSubject, enrolledNullifier,
   identityCommitment, newClaimBlinding, newVoterSecret, panelLeafIndex, unenrolledNullifier, F, FIELD_R, PARAMS, TAGS,
 } from "../scripts/inputs.js";
-import { applyEnrollments, extractFromAddress, verifyEnrollment } from "../scripts/panel.js";
+import {
+  applyEnrollments, enrolmentWindowFromManifest, enrollmentRecord, extractFromAddress, kycGate, verifyEnrollment,
+} from "../scripts/panel.js";
 import { decodeBackupCode, encodeBackupCode, generateVoterSecret } from "../../client/src/voter-identity.js";
 
 const SCOPE = { electionEpoch: 202610n, chainId: 11155111n, verifyingContract: 0x34a1d3fff3958843c43ad80f30b94c510645c316n };
@@ -99,8 +101,8 @@ test("panel tree: leaf index = lane * 512 + seatId, per-lane seat numbers, enrol
   assert.throws(() => panelLeafIndex(512n, 0n), /outside 1\.\.511/);
   assert.throws(() => panelLeafIndex(0n, 1n), /outside 1\.\.511/);
   assert.throws(() => panelLeafIndex(1n, 2n), /coiFlag/);
-  // The contract cap (MAX_PANEL_SEATS = 300 per lane) fits below the lane bit.
-  assert.ok(PARAMS.maxSeatId === 300 && PARAMS.maxSeatId < 2 ** (PARAMS.merkleDepth - 1));
+  // The per-lane seat cap is the full lane capacity of the depth-10 tree (contract MAX_PANEL_SEATS = 511).
+  assert.ok(PARAMS.maxSeatId === 511 && PARAMS.maxSeatId === 2 ** (PARAMS.merkleDepth - 1) - 1);
 });
 
 test("panel tree refuses layouts that would allow a second ballot per lane or a shared secret", async () => {
@@ -115,8 +117,8 @@ test("panel tree refuses layouts that would allow a second ballot per lane or a 
     // Two people sharing one secret, in the same lane or across lanes.
     [[ok, { seatId: 8n, coiFlag: 0n, address: "bob@example.edu", idCommitment: c }], /already used by another address/],
     [[ok, { seatId: 8n, coiFlag: 1n, address: "bob@example.edu", idCommitment: c }], /already used by another address/],
-    [[{ ...ok, seatId: 0n }], /outside 1\.\.300/],
-    [[{ ...ok, seatId: 301n }], /outside 1\.\.300/], // a named ballot would revert on-chain (MAX_PANEL_SEATS)
+    [[{ ...ok, seatId: 0n }], /outside 1\.\.511/],
+    [[{ ...ok, seatId: 512n }], /outside 1\.\.511/], // needs a deeper tree (circuit change, new ceremony)
     [[{ ...ok, coiFlag: 2n }], /coiFlag/],
     [[{ ...ok, idCommitment: FIELD_R }], /outside the field/],
     [[{ ...ok, address: "Alice <alice@example.edu>" }], /invalid address/],
@@ -128,6 +130,21 @@ test("panel tree refuses layouts that would allow a second ballot per lane or a 
   assert.equal(both.publicList.length, 2);
   // Seat numbers are per lane: seat 7 may exist in both lanes.
   buildPanelTree(poseidon, [ok, { seatId: 7n, coiFlag: 1n, address: "carol@corp.example" }]);
+});
+
+test("panel lists are not capped at 300: a lane holds up to 511 seats without a circuit change", async () => {
+  const poseidon = await getPoseidon();
+  // 511 academics in lane 0 (the full lane) and 400 stakeholders in lane 1.
+  const seats = [
+    ...Array.from({ length: 511 }, (_, i) => ({ seatId: BigInt(i + 1), coiFlag: 0n, address: `a${i + 1}@uni.example` })),
+    ...Array.from({ length: 400 }, (_, i) => ({ seatId: BigInt(i + 1), coiFlag: 1n, address: `s${i + 1}@corp.example` })),
+  ];
+  const panel = buildPanelTree(poseidon, seats);
+  assert.equal(panel.publicList.length, 911);
+  assert.equal(panel.leaves[panelLeafIndex(511n, 0n)], panel.publicList.find((e) => e.coiFlag === 0n && e.seatId === 511n).leaf);
+  assert.equal(panel.leaves[panelLeafIndex(400n, 1n)], panel.publicList.find((e) => e.coiFlag === 1n && e.seatId === 400n).leaf);
+  // Seat 512 would need a deeper tree (circuit change and a new trusted setup).
+  assert.throws(() => buildPanelTree(poseidon, [...seats, { seatId: 512n, coiFlag: 1n, address: "x@corp.example" }]), /outside 1\.\.511/);
 });
 
 test("DKIM key-set tree: root independent of input order; refuses duplicates and empty sets", async () => {
@@ -247,6 +264,41 @@ test("enrolment: conflicting commitments for one seat need a human decision; sea
   // The list changed after verification (seat 7 reassigned): the commitment must not move with the seat.
   const reassigned = provisional.map((s) => (s.seatId === 7n ? { ...s, address: "bob2@example.edu" } : s));
   assert.throws(() => applyEnrollments(reassigned, [e]), /not held by alice@example\.edu/);
+});
+
+test("KYC placement (v1): the gate is a no-op, fails closed if a policy requires KYC, and stays out of the public list", async () => {
+  const poseidon = await getPoseidon();
+  const fx = enrolmentFixture(poseidon);
+  const e = verifyEnrollment(poseidon, fx.record(), fx);
+  assert.deepEqual(kycGate(e), { status: "not_required", provider: null, checkedAt: null });
+  assert.deepEqual(kycGate(e, { required: false, provider: null }), { status: "not_required", provider: null, checkedAt: null });
+  // No provider exists in v1: a policy that requires KYC must not silently pass.
+  assert.throws(() => kycGate(e, { required: true, provider: "any" }), /no KYC provider is implemented/);
+  assert.throws(() => applyEnrollments(fx.seats, [e], { kycPolicy: { required: true, provider: "any" } }), /no KYC provider/);
+  // Coordinator-private record with the optional KYC fields; applyEnrollments accepts it unchanged.
+  const rec = enrollmentRecord(e);
+  assert.deepEqual(
+    [rec.kyc_status, rec.kyc_provider, rec.kyc_reference_hash, rec.kyc_checked_at],
+    ["not_required", null, null, null],
+  );
+  const merged = applyEnrollments(fx.seats.filter((s) => s.address !== "dup@example.edu"), [rec], { kycPolicy: { required: false, provider: null } });
+  const panel = buildPanelTree(poseidon, merged);
+  // The public audit list never carries KYC data next to a commitment.
+  for (const entry of panel.publicList) {
+    assert.deepEqual(Object.keys(entry).sort(), ["addrHash", "coiFlag", "enrolled", "idCommitment", "leaf", "seatId"]);
+  }
+});
+
+test("enrolment window comes from the panel manifest (owner decision), not from code", () => {
+  assert.equal(enrolmentWindowFromManifest({ enrolment: { window: { opens_at: null, closes_at: null } } }), null);
+  assert.equal(enrolmentWindowFromManifest({}), null);
+  assert.deepEqual(
+    enrolmentWindowFromManifest({ enrolment: { window: { opens_at: "2026-12-10T00:00:00Z", closes_at: "2026-12-24T23:59:59+00:00" } } }),
+    { notBefore: 1796860800, notAfter: 1798156799 },
+  );
+  assert.throws(() => enrolmentWindowFromManifest({ enrolment: { window: { opens_at: "2026-12-10T00:00:00Z", closes_at: null } } }), /both/);
+  assert.throws(() => enrolmentWindowFromManifest({ enrolment: { window: { opens_at: "2026-12-10", closes_at: "2026-12-24" } } }), /ISO 8601/);
+  assert.throws(() => enrolmentWindowFromManifest({ enrolment: { window: { opens_at: "2026-12-24T00:00:00Z", closes_at: "2026-12-10T00:00:00Z" } } }), /closes before/);
 });
 
 test("From address extraction matches the circuit's reveal (angle brackets or bare)", () => {

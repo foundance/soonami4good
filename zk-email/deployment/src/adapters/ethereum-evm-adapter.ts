@@ -89,7 +89,7 @@ export class EthereumEvmAdapter implements DeploymentTarget {
         },
         {
           id: "deploy-panel-registry",
-          description: "Deploy and initialize PanelRegistry with Simon's 300 AI Merkle Root",
+          description: "Deploy and initialize PanelRegistry with the frozen panel Merkle root (invitees from Simon's selection; lists may exceed 300)",
           destructive: false,
           estimatedDurationSec: 12
         },

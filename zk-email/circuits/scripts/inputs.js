@@ -7,7 +7,10 @@ export const PARAMS = Object.freeze({
   n: 121,
   k: 17,
   merkleDepth: 10, // panel tree: leaf index = coiFlag * 512 + seatId (seat numbers are per lane)
-  maxSeatId: 300, // PanelRegistry.MAX_PANEL_SEATS: a named ballot for a higher seat reverts on-chain
+  // Largest seat number per lane = PanelRegistry.MAX_PANEL_SEATS = 2^(merkleDepth - 1) - 1 = 511, the
+  // capacity of one lane of the depth-10 panel tree. Lists may hold more than 300 invitees. More than
+  // 511 seats in one lane needs a deeper tree: a circuit change and a new trusted setup.
+  maxSeatId: 511,
   dkimDepth: 12, // DKIM key-set tree: up to 4096 allow-listed RSA keys
   maxEmailLength: 64,
   maxSubjectLength: 128,

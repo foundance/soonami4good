@@ -145,14 +145,84 @@ export function verifyEnrollment(poseidon, record, { dkimKeys, seats, window }) 
   };
 }
 
+// ------------------------------------------------------------------------------------------------
+// KYC placement (NOT in v1). Owner decision 2026-12-04: no KYC in the first version, but leave a
+// place for it so it can be added later without redesign. Design: zk-email/docs/11_ACCOUNTS_PLEDGES_AND_PRIVACY.md
+// section "KYC placement". KYC would bind to the enrolment (the panel address and its identity
+// commitment) BEFORE the root is frozen. Nothing in the leaf, the nullifier or the circuit changes, so
+// uniqueness is unchanged and anonymous ballots stay unlinkable. KYC records identify academics: keep
+// them coordinator-private and never join them with ballot data.
+// ------------------------------------------------------------------------------------------------
+
+export const KYC_STATUSES = Object.freeze(["not_required", "pending", "verified", "rejected"]);
+/** Same shape as the panel manifest's `kyc_policy`. v1 manifests must keep `required: false`. */
+export const DEFAULT_KYC_POLICY = Object.freeze({ required: false, provider: null });
+
+/**
+ * Enrolment gate between verifyEnrollment() and applyEnrollments().
+ * Returns { status: "not_required" | "pending" | "verified" | "rejected", provider, checkedAt }.
+ * v1 is a no-op: it returns "not_required" and changes nothing. It fails closed if a policy asks for KYC,
+ * because no provider is implemented: an enrolment must never look checked when it was not.
+ */
+export function kycGate(enrollment, policy = DEFAULT_KYC_POLICY) {
+  if (policy && policy.required === true) {
+    throw new Error("kyc_policy.required is true but no KYC provider is implemented in v1; refusing to treat enrolments as checked");
+  }
+  return { status: "not_required", provider: null, checkedAt: null };
+}
+
+/**
+ * Coordinator-private enrolment record: the verified enrolment plus optional KYC fields
+ * (kyc_status, kyc_provider, kyc_reference_hash, kyc_checked_at). Never publish these records: the
+ * public audit list (buildPanelTree().publicList) carries only lane, seat, address hash, commitment and
+ * leaf. The KYC fields are placeholders in v1 ("not_required", the rest null).
+ */
+export function enrollmentRecord(verified, kyc = kycGate(verified)) {
+  if (!KYC_STATUSES.includes(kyc.status)) throw new Error(`unknown KYC status ${kyc.status}`);
+  return {
+    address: verified.address,
+    idCommitment: verified.idCommitment,
+    seats: verified.seats,
+    dkimDomain: verified.dkimDomain,
+    dkimSelector: verified.dkimSelector,
+    kyc_status: kyc.status,
+    kyc_provider: kyc.provider ?? null,
+    kyc_reference_hash: kyc.referenceHash ?? null,
+    kyc_checked_at: kyc.checkedAt ?? null,
+  };
+}
+
+/**
+ * Enrolment window from a panel manifest (`enrolment.window.opens_at` / `closes_at`, ISO 8601 with a
+ * time zone) as { notBefore, notAfter } in unix seconds, ready for verifyEnrollment(). Returns null while
+ * the owner has not set the window (both null). Half a window or an inverted one is a manifest error.
+ */
+export function enrolmentWindowFromManifest(manifest) {
+  const w = manifest && manifest.enrolment && manifest.enrolment.window;
+  if (!w || (w.opens_at == null && w.closes_at == null)) return null;
+  if (w.opens_at == null || w.closes_at == null) throw new Error("enrolment window needs both opens_at and closes_at");
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+  if (!iso.test(w.opens_at) || !iso.test(w.closes_at)) throw new Error("enrolment window dates must be ISO 8601 with a time zone");
+  const notBefore = Math.floor(Date.parse(w.opens_at) / 1000);
+  const notAfter = Math.floor(Date.parse(w.closes_at) / 1000);
+  if (!(notBefore < notAfter)) throw new Error("enrolment window closes before it opens");
+  return { notBefore, notAfter };
+}
+
 /**
  * Merge verified enrolments into the provisional seat list (seats without one get idCommitment 0,
  * i.e. named ballots only). Two different commitments for one seat need a human decision (one may
  * come from someone who briefly controlled the mailbox), so they are refused, not overwritten.
  * Each enrolled seat must still be held by the address that enrolled it: if the list changed after
  * verification, re-verify instead of moving a commitment to someone else's seat.
+ * `kycPolicy` (the manifest's kyc_policy) runs kycGate() on every enrolment first; in v1 it must be
+ * { required: false } and the gate changes nothing.
  */
-export function applyEnrollments(seats, enrollments) {
+export function applyEnrollments(seats, enrollments, { kycPolicy = DEFAULT_KYC_POLICY } = {}) {
+  for (const e of enrollments) {
+    const kyc = kycGate(e, kycPolicy);
+    if (kyc.status !== "not_required" && kyc.status !== "verified") throw new Error(`enrolment for ${e.address} has KYC status ${kyc.status}`);
+  }
   const slot = (s) => `${BigInt(s.coiFlag)}:${BigInt(s.seatId)}`;
   const holder = new Map(seats.map((s) => [slot(s), s.address]));
   const bySeat = new Map();
