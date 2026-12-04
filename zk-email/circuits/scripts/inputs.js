@@ -1,15 +1,28 @@
 // Circuit input helpers for circom/email_ballot_verifier.circom.
 // Pure functions over BigInt/bytes; Poseidon is injected (circomlibjs buildPoseidon()).
+// Design and threat model: zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md.
 
 export const PARAMS = Object.freeze({
   maxHeadersLength: 1024,
   n: 121,
   k: 17,
-  merkleDepth: 10,
+  merkleDepth: 10, // panel tree: leaf index = coiFlag * 512 + seatId (seat numbers are per lane)
+  maxSeatId: 300, // PanelRegistry.MAX_PANEL_SEATS: a named ballot for a higher seat reverts on-chain
+  dkimDepth: 12, // DKIM key-set tree: up to 4096 allow-listed RSA keys
   maxEmailLength: 64,
   maxSubjectLength: 128,
 });
 export const SUBJECT_PREFIX = "SV-AI-2026-CLAIM:";
+export const ENROLL_PREFIX = "SV-AI-2026-ENROLL:";
+
+/** Poseidon domain-separation tags. MUST match the constants in circom/email_ballot_verifier.circom. */
+export const TAGS = Object.freeze({ IDENTITY: 1n, NULLIFIER_ENROLLED: 2n, NULLIFIER_UNENROLLED: 3n });
+
+/** BN254 scalar field order (circuit field). */
+export const FIELD_R = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+
+/** Bytes of entropy for voter secrets and claim blindings (248 bits, always < FIELD_R). */
+export const SECRET_BYTES = 31;
 
 /** SHA-256 message padding, then zero-fill to maxLen. Returns { padded: number[], paddedLen }. */
 export function sha256Pad(bytes, maxLen) {
@@ -50,6 +63,11 @@ export function pubkeyHash(poseidon, modulusChunks, n = PARAMS.n) {
   return F(poseidon, ins);
 }
 
+/** DKIM key-set leaf for an RSA modulus (bigint): the same PoseidonLarge hash the circuit computes. */
+export function dkimKeyHash(poseidon, modulus) {
+  return pubkeyHash(poseidon, toChunks(BigInt(modulus), PARAMS.n, PARAMS.k));
+}
+
 /** Matches PackBytes: 31 bytes per field element, little-endian, zero padded to maxLen. */
 export function packBytes(bytes, maxLen) {
   if (bytes.length > maxLen) throw new Error("too many bytes");
@@ -74,25 +92,87 @@ export function fieldToHex64(x) {
   return BigInt(x).toString(16).padStart(64, "0");
 }
 
+/** Uniform random field element of SECRET_BYTES bytes from a CSPRNG (WebCrypto in browsers and Node >= 19). */
+export function randomFieldElement() {
+  const bytes = new Uint8Array(SECRET_BYTES);
+  globalThis.crypto.getRandomValues(bytes);
+  const x = bytesToBigInt(bytes);
+  if (x === 0n) throw new Error("CSPRNG returned zero"); // probability 2^-248
+  return x;
+}
+
+/** Voter secret, generated in the voter's browser at enrolment. It must never leave the device. */
+export function newVoterSecret() {
+  return randomFieldElement();
+}
+
+/** Fresh blinding for one claim email's Subject commitment. */
+export function newClaimBlinding() {
+  return randomFieldElement();
+}
+
+function assertSecret(voterSecret) {
+  const s = BigInt(voterSecret);
+  if (s <= 0n || s >= FIELD_R) throw new Error("voter secret must be a non-zero field element");
+  return s;
+}
+
+/** Public identity commitment that the panel list records for an enrolled seat. */
+export function identityCommitment(poseidon, voterSecret) {
+  return F(poseidon, [TAGS.IDENTITY, assertSecret(voterSecret)]);
+}
+
+/** Subject of the enrolment email: `SV-AI-2026-ENROLL:<64 hex identity commitment>`. */
+export function enrollSubject(idCommitment) {
+  const c = BigInt(idCommitment);
+  if (c <= 0n || c >= FIELD_R) throw new Error("identity commitment must be a non-zero field element");
+  return ENROLL_PREFIX + fieldToHex64(c);
+}
+
+/** Nullifier of an enrolled seat. Needs the voter secret: it cannot be computed from public data. */
+export function enrolledNullifier(poseidon, { voterSecret, coiFlag, electionEpoch, chainId, verifyingContract }) {
+  return F(poseidon, [TAGS.NULLIFIER_ENROLLED, assertSecret(voterSecret), coiFlag, electionEpoch, chainId, verifyingContract]);
+}
+
+/** Nullifier of a seat that did not enrol. Public by construction, so such seats may only vote named. */
+export function unenrolledNullifier(poseidon, { seatId, coiFlag, electionEpoch, chainId, verifyingContract }) {
+  return F(poseidon, [TAGS.NULLIFIER_UNENROLLED, seatId, coiFlag, electionEpoch, chainId, verifyingContract]);
+}
+
 export function fromAddrHash(poseidon, address) {
   return F(poseidon, packBytes([...Buffer.from(address, "utf8")], PARAMS.maxEmailLength));
 }
 
-export function leafHash(poseidon, seatId, coiFlag, address) {
-  return F(poseidon, [seatId, coiFlag, fromAddrHash(poseidon, address)]);
+/** Panel leaf. idCommitment = 0 marks a seat that did not enrol (named ballots only). */
+export function leafHash(poseidon, { seatId, coiFlag, address, idCommitment = 0n }) {
+  return F(poseidon, [seatId, coiFlag, fromAddrHash(poseidon, address), idCommitment]);
 }
 
-/** Commitment the voter puts in the email Subject (as 64 lower-case hex chars). */
-export function claimCommitment(poseidon, { voterPubkey, publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract }) {
-  return F(poseidon, [...voterPubkey, publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract]);
+/**
+ * Commitment the voter puts in the claim email Subject (as 64 lower-case hex chars).
+ * `blinding` is a fresh random field element per claim and stays private; without it the commitment
+ * is a function of the ballot's public signals and would let anyone who sees the email link it.
+ */
+export function claimCommitment(poseidon, { voterPubkey, publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract, blinding }) {
+  if (blinding === undefined || blinding === null) throw new Error("claim commitment needs a blinding (newClaimBlinding())");
+  return F(poseidon, [...voterPubkey, publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract, blinding]);
 }
 
 export function claimSubject(poseidon, claim) {
   return SUBJECT_PREFIX + fieldToHex64(claimCommitment(poseidon, claim));
 }
 
-export function seatNullifier(poseidon, { seatId, coiFlag, electionEpoch, chainId, verifyingContract }) {
-  return F(poseidon, [seatId, coiFlag, electionEpoch, chainId, verifyingContract]);
+/**
+ * Panel leaf position. Seat numbers are per lane (as PanelRegistry.isCohortSeatClaimed), and the circuit
+ * takes the Merkle path directions from the bits of seatId followed by the lane bit.
+ */
+export function panelLeafIndex(seatId, coiFlag, depth = PARAMS.merkleDepth) {
+  const half = 2 ** (depth - 1);
+  const seat = Number(seatId);
+  const lane = Number(coiFlag);
+  if (!Number.isInteger(seat) || seat < 1 || seat >= half) throw new Error(`seatId ${seatId} outside 1..${half - 1}`);
+  if (lane !== 0 && lane !== 1) throw new Error("coiFlag must be 0 or 1");
+  return lane * half + seat;
 }
 
 /** Dense binary Poseidon Merkle tree; empty leaves are 0. leaves: bigint[] indexed by position. */
@@ -109,6 +189,8 @@ export function buildMerkleTree(poseidon, leaves, depth = PARAMS.merkleDepth) {
   }
   return {
     root: level[0],
+    depth,
+    leaves: levels[0],
     proof(index) {
       const elements = [];
       const indices = [];
@@ -120,6 +202,84 @@ export function buildMerkleTree(poseidon, leaves, depth = PARAMS.merkleDepth) {
         idx >>= 1;
       }
       return { elements, indices };
+    },
+  };
+}
+
+/**
+ * Panel tree. seats: [{ seatId, coiFlag, address, idCommitment }] where idCommitment is 0n (or absent)
+ * for a seat that did not enrol. Seat numbers are per lane (PanelRegistry.isCohortSeatClaimed); the
+ * leaf sits at panelLeafIndex(seatId, coiFlag) because the circuit derives the Merkle path directions
+ * from seatId and the lane.
+ *
+ * Refuses inputs that would weaken double-vote prevention or anonymity:
+ *   - seatId outside 1..maxSeatId, or the same seat twice in a lane (one leaf per lane and seat),
+ *   - coiFlag other than 0/1,
+ *   - the same address twice in one lane (one mailbox, two seats),
+ *   - a non-zero identity commitment shared by two different addresses (two people sharing a secret).
+ *     One address may reuse its commitment for its seat in each lane: the nullifier includes the lane,
+ *   - a commitment outside the field.
+ * Returns the tree plus `publicList`, the audit view to publish with the root.
+ */
+export function buildPanelTree(poseidon, seats, depth = PARAMS.merkleDepth, maxSeatId = PARAMS.maxSeatId) {
+  const size = 1 << depth;
+  if (!(maxSeatId >= 1 && maxSeatId < size / 2)) throw new Error(`maxSeatId ${maxSeatId} does not fit a depth-${depth} panel tree`);
+  const leaves = Array(size).fill(0n);
+  const seen = new Set();
+  const addrByLane = new Set();
+  const commitmentOwner = new Map();
+  const publicList = [];
+  for (const s of seats) {
+    const seatId = BigInt(s.seatId);
+    const coiFlag = BigInt(s.coiFlag);
+    const idCommitment = BigInt(s.idCommitment ?? 0n);
+    if (seatId < 1n || seatId > BigInt(maxSeatId)) throw new Error(`seatId ${seatId} outside 1..${maxSeatId}`);
+    if (coiFlag !== 0n && coiFlag !== 1n) throw new Error(`seat ${seatId}: coiFlag must be 0 or 1`);
+    const slot = `${coiFlag}:${seatId}`;
+    if (seen.has(slot)) throw new Error(`duplicate seat ${seatId} in lane ${coiFlag}`);
+    seen.add(slot);
+    if (typeof s.address !== "string" || !/^[^\s@<>]+@[^\s@<>]+$/.test(s.address)) {
+      throw new Error(`seat ${seatId}: invalid address`);
+    }
+    const laneAddr = `${coiFlag}:${s.address}`;
+    if (addrByLane.has(laneAddr)) throw new Error(`seat ${seatId}: address already holds a seat in lane ${coiFlag}`);
+    addrByLane.add(laneAddr);
+    if (idCommitment < 0n || idCommitment >= FIELD_R) throw new Error(`seat ${seatId}: identity commitment outside the field`);
+    if (idCommitment !== 0n) {
+      const owner = commitmentOwner.get(idCommitment);
+      if (owner !== undefined && owner !== s.address) {
+        throw new Error(`seat ${seatId}: identity commitment already used by another address`);
+      }
+      commitmentOwner.set(idCommitment, s.address);
+    }
+    const addrHash = fromAddrHash(poseidon, s.address);
+    const leaf = F(poseidon, [seatId, coiFlag, addrHash, idCommitment]);
+    leaves[panelLeafIndex(seatId, coiFlag, depth)] = leaf;
+    publicList.push({ seatId, coiFlag, addrHash, idCommitment, enrolled: idCommitment !== 0n, leaf });
+  }
+  publicList.sort((a, b) => (a.coiFlag !== b.coiFlag ? (a.coiFlag < b.coiFlag ? -1 : 1) : a.seatId < b.seatId ? -1 : 1));
+  const tree = buildMerkleTree(poseidon, leaves, depth);
+  return { ...tree, publicList };
+}
+
+/**
+ * DKIM key-set tree over allow-listed key hashes (dkimKeyHash()). Leaves are sorted ascending so
+ * anyone can recompute the root from the published list. Returns the tree plus proofFor(keyHash).
+ */
+export function buildDkimKeyTree(poseidon, keyHashes, depth = PARAMS.dkimDepth) {
+  const hashes = [...new Set(keyHashes.map(BigInt))];
+  if (hashes.length !== keyHashes.length) throw new Error("duplicate DKIM key hash");
+  if (hashes.length === 0) throw new Error("empty DKIM key set");
+  for (const h of hashes) if (h <= 0n || h >= FIELD_R) throw new Error("DKIM key hash outside the field");
+  hashes.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const tree = buildMerkleTree(poseidon, hashes, depth);
+  return {
+    ...tree,
+    keyHashes: hashes,
+    proofFor(keyHash) {
+      const i = hashes.indexOf(BigInt(keyHash));
+      if (i < 0) throw new Error("DKIM key not in the allow-listed key set");
+      return tree.proof(i);
     },
   };
 }
@@ -138,8 +298,14 @@ export function voterPubkeyLimbs(uncompressed) {
  * Build the full circuit input.
  * signedHeaders: the exact DKIM-canonicalised signed header block (string), as hashed by the signer.
  * signature, modulus: RSA signature and public modulus as bigint.
+ * seatId: the voter's seat number in the lane claim.coiFlag (private; the lane is public).
+ * voterSecret: the enrolled voter secret, or null for a seat that did not enrol (named ballots only).
+ * panelTree: buildPanelTree() result; dkimTree: buildDkimKeyTree() result.
+ * claim: { voterPubkey, publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract, blinding },
+ *        the public inputs plus the Subject blinding.
+ * The returned object contains the voter secret: keep it in the browser, never send it to a server.
  */
-export function buildCircuitInput(poseidon, { signedHeaders, signature, modulus, fromAddress, seatId, coiFlag, publicSeatId, merkleProof, root, claim }) {
+export function buildCircuitInput(poseidon, { signedHeaders, signature, modulus, fromAddress, seatId, voterSecret = null, panelTree, dkimTree, claim }) {
   const bytes = [...Buffer.from(signedHeaders, "latin1")];
   const { padded, paddedLen } = sha256Pad(bytes, PARAMS.maxHeadersLength);
   const pubkey = toChunks(modulus, PARAMS.n, PARAMS.k);
@@ -151,12 +317,21 @@ export function buildCircuitInput(poseidon, { signedHeaders, signature, modulus,
   if (subjLine < 0) throw new Error("no subject: header");
   const subjectIndex = signedHeaders.indexOf("subject:", subjLine) + "subject:".length;
 
+  const keyHash = pubkeyHash(poseidon, pubkey);
+  let dkimPath;
+  try {
+    dkimPath = dkimTree.proofFor(keyHash);
+  } catch {
+    dkimPath = dkimTree.proof(0); // key not allow-listed: the circuit will reject this input
+  }
+  const panelPath = panelTree.proof(panelLeafIndex(seatId, claim.coiFlag));
+
   return {
-    panelMerkleRoot: root,
-    dkimPubkeyHash: pubkeyHash(poseidon, pubkey),
+    panelMerkleRoot: panelTree.root,
+    dkimKeyRoot: dkimTree.root,
     voterPubkey: claim.voterPubkey,
-    publicSeatId,
-    coiFlag,
+    publicSeatId: claim.publicSeatId,
+    coiFlag: claim.coiFlag,
     electionEpoch: claim.electionEpoch,
     chainId: claim.chainId,
     verifyingContract: claim.verifyingContract,
@@ -164,11 +339,15 @@ export function buildCircuitInput(poseidon, { signedHeaders, signature, modulus,
     emailHeaderLength: paddedLen,
     pubkey,
     signature: toChunks(signature, PARAMS.n, PARAMS.k),
+    dkimPathElements: dkimPath.elements,
+    dkimPathIndices: dkimPath.indices,
     fromEmailIndex,
     subjectIndex,
+    claimBlinding: claim.blinding,
     seatId,
-    merklePathElements: merkleProof.elements,
-    merklePathIndices: merkleProof.indices,
+    enrolled: voterSecret === null ? 0 : 1,
+    voterSecret: voterSecret === null ? 0n : BigInt(voterSecret),
+    panelPathElements: panelPath.elements,
   };
 }
 

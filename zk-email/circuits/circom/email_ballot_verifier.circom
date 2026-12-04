@@ -39,36 +39,76 @@ template FieldToHex64() {
     }
 }
 
+/// Root of a binary Poseidon(2) Merkle tree.
+/// pathIndices[i] = 1 means the running node is the right child at level i (bit i of the leaf index).
+template MerkleRoot(depth) {
+    signal input leaf;
+    signal input pathElements[depth];
+    signal input pathIndices[depth];
+    signal output root;
+
+    signal level[depth + 1];
+    signal left[depth];
+    signal right[depth];
+    level[0] <== leaf;
+    for (var i = 0; i < depth; i++) {
+        pathIndices[i] * (1 - pathIndices[i]) === 0;
+        left[i] <== level[i] + pathIndices[i] * (pathElements[i] - level[i]);
+        right[i] <== pathElements[i] + pathIndices[i] * (level[i] - pathElements[i]);
+        level[i + 1] <== Poseidon(2)([left[i], right[i]]);
+    }
+    root <== level[depth];
+}
+
 /**
  * @title ScientificVoteEmailBallot
- * @notice Proves, without revealing the email or the voter's address, that:
- *   1. a DKIM RSA-2048/SHA-256 signature over the (canonicalised) signed header block verifies
- *      under an RSA key whose PoseidonLarge hash is the public `dkimPubkeyHash`
- *      (the contract checks that hash against its DNSSEC-snapshotted allow-list);
- *   2. the signed `From:` address, hashed, is in the panel Merkle tree at leaf
- *      Poseidon(seatId, coiFlag, Poseidon(packed from address));
- *   3. the signed `Subject:` is exactly `SV-AI-2026-CLAIM:<64 hex>` (an optional tail is allowed
- *      inside the reveal window) where the hex is the canonical encoding of
- *      Poseidon(voterPubkey[0..3], publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract),
- *      i.e. the mailbox owner authorised THIS ephemeral voter key, lane, epoch, chain and contract;
- *   4. publicSeatId is either seatId (named ballot) or 0 (anonymous ballot);
- *   5. seatNullifier = Poseidon(seatId, coiFlag, electionEpoch, chainId, verifyingContract).
+ * @notice Proves, without revealing the email, the voter's address, the seat (for anonymous
+ *         ballots) or the institution's DKIM key, that:
+ *   1. DKIM: an RSA-2048/SHA-256 signature over the (canonicalised) signed header block verifies
+ *      under an RSA key whose PoseidonLarge hash is a leaf of the DKIM key-set tree with public
+ *      root `dkimKeyRoot` (the contract checks that root against its Safe-governed allow-list).
+ *      The key itself stays private, so it cannot reveal the voter's institution.
+ *   2. Membership: the panel tree has, at leaf index coiFlag * 2^(merkleDepth-1) + seatId, the leaf
+ *      Poseidon(seatId, coiFlag, Poseidon(packed From address), idCommitment).
+ *      Seat numbers are per lane, as in PanelRegistry.isCohortSeatClaimed. The Merkle path directions
+ *      are the bits of seatId followed by the lane bit, so each (lane, seat) has exactly one leaf.
+ *   3. Authorisation: the signed `Subject:` is exactly `SV-AI-2026-CLAIM:<64 hex>` (an optional
+ *      tail is allowed inside the reveal window) where the hex is the canonical encoding of
+ *      Poseidon(voterPubkey[0..3], publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract,
+ *      claimBlinding). The mailbox owner authorised THIS ephemeral voter key, lane, epoch, chain and
+ *      contract. The private random blinding stops anyone who sees the email from recomputing the
+ *      commitment out of a published ballot's public signals.
+ *   4. Seat disclosure: publicSeatId is either seatId (named ballot) or 0 (anonymous ballot).
+ *   5. Voter secret: an enrolled seat (idCommitment != 0) requires knowledge of voterSecret with
+ *      idCommitment = Poseidon(TAG_IDENTITY, voterSecret). A seat that did not enrol
+ *      (idCommitment = 0) can only cast a named ballot.
+ *   6. Nullifier:
+ *        enrolled:      Poseidon(TAG_NULLIFIER_ENROLLED,   voterSecret, coiFlag, electionEpoch, chainId, verifyingContract)
+ *        not enrolled:  Poseidon(TAG_NULLIFIER_UNENROLLED, seatId,      coiFlag, electionEpoch, chainId, verifyingContract)
+ *      Without voterSecret nobody (including the panel operator) can link an anonymous ballot's
+ *      nullifier to a seat. The same voter always gets the same nullifier for a given lane,
+ *      election, chain and contract, so PanelRegistry rejects a second ballot.
  *
  * Public signals in snarkjs order (MUST match contracts/IGroth16Verifier.sol PublicSignals):
- *   [0] seatNullifier (output)  [1] panelMerkleRoot  [2] dkimPubkeyHash  [3..6] voterPubkey
+ *   [0] nullifier (output)  [1] panelMerkleRoot  [2] dkimKeyRoot  [3..6] voterPubkey
  *   [7] publicSeatId  [8] coiFlag  [9] electionEpoch  [10] chainId  [11] verifyingContract
  *
- * Known limitations (documented in circuits/README.md, need an owner decision):
- *   - The nullifier is derived from public data, so an "anonymous" ballot (publicSeatId = 0) can be
- *     linked to its seat by anyone enumerating the <= 2^merkleDepth seats. Unlinkable anonymity
- *     needs a voter-held secret committed in the leaf (Semaphore-style).
+ * Design notes and residual risks: zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md.
+ * Known limitations (circuits/README.md):
  *   - The From address is hashed as signed (case-sensitive); the panel tree must use the exact form.
- *   - No binding between the DKIM signing domain and the From domain beyond the allow-list.
+ *   - The circuit does not bind the DKIM signing domain to the From domain beyond the key-set
+ *     allow-list. Enrolment checks that alignment off-chain, and an enrolled seat also needs the
+ *     voter secret, so a foreign allow-listed key alone cannot vote for an enrolled seat.
  */
-template ScientificVoteEmailBallot(maxHeadersLength, n, k, merkleDepth, maxEmailLength, maxSubjectLength) {
+template ScientificVoteEmailBallot(maxHeadersLength, n, k, merkleDepth, dkimDepth, maxEmailLength, maxSubjectLength) {
+    // Poseidon domain-separation tags. MUST match TAGS in scripts/inputs.js.
+    var TAG_IDENTITY = 1;
+    var TAG_NULLIFIER_ENROLLED = 2;
+    var TAG_NULLIFIER_UNENROLLED = 3;
+
     // ---------------- public inputs (declaration order defines snarkjs order) ----------------
     signal input panelMerkleRoot;
-    signal input dkimPubkeyHash;
+    signal input dkimKeyRoot;
     signal input voterPubkey[4];
     signal input publicSeatId;
     signal input coiFlag;
@@ -77,26 +117,32 @@ template ScientificVoteEmailBallot(maxHeadersLength, n, k, merkleDepth, maxEmail
     signal input verifyingContract;
 
     // ---------------- public output ----------------
-    signal output seatNullifier;
+    signal output nullifier;
 
     // ---------------- private inputs ----------------
     signal input emailHeader[maxHeadersLength];
     signal input emailHeaderLength;
     signal input pubkey[k];
     signal input signature[k];
+    signal input dkimPathElements[dkimDepth];
+    signal input dkimPathIndices[dkimDepth];
     signal input fromEmailIndex;
     signal input subjectIndex;
+    signal input claimBlinding;
     signal input seatId;
-    signal input merklePathElements[merkleDepth];
-    signal input merklePathIndices[merkleDepth];
+    signal input enrolled;
+    signal input voterSecret;
+    signal input panelPathElements[merkleDepth];
 
-    // 1. DKIM: RSA(SHA256(header)) under pubkey; body hash check disabled (worker strips bodies)
+    // 1. DKIM: RSA(SHA256(header)) under pubkey; body hash check disabled (worker strips bodies).
+    //    The key hash is private and proven to be in the allow-listed key set.
     component ev = EmailVerifier(maxHeadersLength, 0, n, k, 1, 0, 0, 0);
     ev.emailHeader <== emailHeader;
     ev.emailHeaderLength <== emailHeaderLength;
     ev.pubkey <== pubkey;
     ev.signature <== signature;
-    ev.pubkeyHash === dkimPubkeyHash;
+    signal dkimRoot <== MerkleRoot(dkimDepth)(ev.pubkeyHash, dkimPathElements, dkimPathIndices);
+    dkimRoot === dkimKeyRoot;
 
     // 2. From address -> hash
     signal (fromOk, fromReveal[maxHeadersLength]) <== FromAddrRegex(maxHeadersLength)(emailHeader);
@@ -105,7 +151,7 @@ template ScientificVoteEmailBallot(maxHeadersLength, n, k, merkleDepth, maxEmail
     signal fromPacked[emailInts] <== PackRegexReveal(maxHeadersLength, maxEmailLength)(fromReveal, fromEmailIndex);
     signal fromAddrHash <== Poseidon(emailInts)(fromPacked);
 
-    // 3. Subject commitment
+    // 3. Subject commitment (hiding: includes the private claimBlinding)
     signal (subjOk, subjReveal[maxHeadersLength]) <== SubjectAllRegex(maxHeadersLength)(emailHeader);
     subjOk === 1;
     signal subject[maxSubjectLength] <== SelectRegexReveal(maxHeadersLength, maxSubjectLength)(subjReveal, subjectIndex);
@@ -119,38 +165,47 @@ template ScientificVoteEmailBallot(maxHeadersLength, n, k, merkleDepth, maxEmail
 
     coiFlag * (1 - coiFlag) === 0;
 
-    signal commitment <== Poseidon(9)([
+    signal commitment <== Poseidon(10)([
         voterPubkey[0], voterPubkey[1], voterPubkey[2], voterPubkey[3],
-        publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract
+        publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract, claimBlinding
     ]);
     signal commitmentHex[64] <== FieldToHex64()(commitment);
     for (var i = 0; i < 64; i++) {
         subject[PREFIX_LEN + i] === commitmentHex[i];
     }
 
-    // 4. Seat: 1 <= seatId < 2^merkleDepth; publicSeatId in {0, seatId}
-    component seatBits = Num2Bits(merkleDepth);
-    seatBits.in <== seatId;
+    // 4. Seat, numbered per lane: 1 <= seatId < 2^(merkleDepth-1); publicSeatId in {0, seatId}
+    signal seatBits[merkleDepth - 1] <== Num2Bits(merkleDepth - 1)(seatId);
     signal seatIsZero <== IsZero()(seatId);
     seatIsZero === 0;
     publicSeatId * (publicSeatId - seatId) === 0;
 
-    // 5. Merkle membership of Poseidon(seatId, coiFlag, fromAddrHash)
-    signal level[merkleDepth + 1];
-    level[0] <== Poseidon(3)([seatId, coiFlag, fromAddrHash]);
-    signal left[merkleDepth];
-    signal right[merkleDepth];
-    for (var i = 0; i < merkleDepth; i++) {
-        merklePathIndices[i] * (1 - merklePathIndices[i]) === 0;
-        left[i] <== level[i] + merklePathIndices[i] * (merklePathElements[i] - level[i]);
-        right[i] <== merklePathElements[i] + merklePathIndices[i] * (level[i] - merklePathElements[i]);
-        level[i + 1] <== Poseidon(2)([left[i], right[i]]);
-    }
-    level[merkleDepth] === panelMerkleRoot;
+    // 5. Voter secret. enrolled is fixed by the leaf: with enrolled = 0 the leaf must hold 0, and
+    //    with enrolled = 1 it must hold Poseidon(TAG_IDENTITY, voterSecret), which is never 0.
+    enrolled * (1 - enrolled) === 0;
+    signal identityHash <== Poseidon(2)([TAG_IDENTITY, voterSecret]);
+    signal idCommitment <== enrolled * identityHash;
+    // A seat without a voter secret has a publicly computable nullifier, so it may only vote named.
+    (1 - enrolled) * (publicSeatId - seatId) === 0;
 
-    // 6. Nullifier
-    seatNullifier <== Poseidon(5)([seatId, coiFlag, electionEpoch, chainId, verifyingContract]);
+    // 6. Panel membership. The path directions are the bits of seatId, then the lane bit, so the leaf
+    //    must sit at index coiFlag * 2^(merkleDepth-1) + seatId. A second leaf for the same
+    //    (lane, seat) elsewhere in the tree never reaches the root, so it cannot yield a second
+    //    voter secret (and so a second nullifier) for that seat.
+    signal panelPathIndices[merkleDepth];
+    for (var i = 0; i < merkleDepth - 1; i++) {
+        panelPathIndices[i] <== seatBits[i];
+    }
+    panelPathIndices[merkleDepth - 1] <== coiFlag;
+    signal leaf <== Poseidon(4)([seatId, coiFlag, fromAddrHash, idCommitment]);
+    signal panelRoot <== MerkleRoot(merkleDepth)(leaf, panelPathElements, panelPathIndices);
+    panelRoot === panelMerkleRoot;
+
+    // 7. Nullifier
+    signal nullifierEnrolled <== Poseidon(6)([TAG_NULLIFIER_ENROLLED, voterSecret, coiFlag, electionEpoch, chainId, verifyingContract]);
+    signal nullifierUnenrolled <== Poseidon(6)([TAG_NULLIFIER_UNENROLLED, seatId, coiFlag, electionEpoch, chainId, verifyingContract]);
+    nullifier <== nullifierUnenrolled + enrolled * (nullifierEnrolled - nullifierUnenrolled);
 }
 
-component main {public [panelMerkleRoot, dkimPubkeyHash, voterPubkey, publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract]} =
-    ScientificVoteEmailBallot(1024, 121, 17, 10, 64, 128);
+component main {public [panelMerkleRoot, dkimKeyRoot, voterPubkey, publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract]} =
+    ScientificVoteEmailBallot(1024, 121, 17, 10, 12, 64, 128);
