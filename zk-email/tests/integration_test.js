@@ -14,6 +14,7 @@
 
 import { webcrypto } from "node:crypto";
 import fs from "node:fs";
+import { WebCryptoKeyManager } from "../client/src/webcrypto-key-manager.js";
 const crypto = webcrypto;
 
 // Helper: SHA-256 hex
@@ -116,19 +117,32 @@ async function runTests() {
   // ----------------------------------------------------
   // TEST 2: Zero-Secret mailto: Challenge Construction
   // ----------------------------------------------------
-  console.log("\n[Test 2] Zero-Secret Challenge Generation...");
+  console.log("\n[Test 2] Zero-Secret Challenge Generation (client/src/webcrypto-key-manager.js)...");
   const seatId = 42;
   const coiFlag = 0; // Vote 1 (no financial interest)
-  const challengeNonce = "9f3c4b8a2d10e011";
-  const recipient = `verify-${challengeNonce}@rationalprocess.eth`;
-  const subject = `SV-AI-2026-CLAIM:${seatId}:${pubkeyHex}:${coiFlag}`;
-
-  assert(subject.startsWith("SV-AI-2026-CLAIM:42:"), "Subject correctly prefixes seat ID 42");
-  assert(subject.includes(pubkeyHex), "Subject cryptographically binds ephemeral voter pubkey");
-  assert(subject.endsWith(":0"), "Subject records zero-financial-interest COI flag (0)");
-
-  const mailtoUri = `mailto:${recipient}?subject=${encodeURIComponent(subject)}`;
-  assert(mailtoUri.includes(recipient), "Mailto URI contains challenge address");
+  const km = new WebCryptoKeyManager("https://relay.example.test", { keyScope: "integration-test" });
+  // Real subjects carry a 64-hex Poseidon commitment (circuits/scripts/inputs.js claimSubject() /
+  // enrollSubject()); the claim commitment is blinded, so the email reveals neither seat nor voter key.
+  const commitmentHex = "0".repeat(48) + "00c0ffee00c0ffee";
+  const claimMail = km.buildMailtoChallenge({ recipientDomain: "verify.example.org", subject: `SV-AI-2026-CLAIM:${commitmentHex}` });
+  assert(/^verify-[0-9a-f]{32}@verify\.example\.org$/.test(claimMail.recipient), "Challenge address carries a 128-bit challenge ID");
+  assert(claimMail.mailtoUrl.startsWith(`mailto:${claimMail.recipient}?subject=`), "Mailto URI targets the challenge address");
+  const enrollMail = km.buildMailtoChallenge({ recipientDomain: "verify.example.org", subject: `SV-AI-2026-ENROLL:${commitmentHex}` });
+  assert(enrollMail.challengeId !== claimMail.challengeId, "Enrolment email uses the same flow with its own challenge");
+  let refused = false;
+  try {
+    km.buildMailtoChallenge({ recipientDomain: "verify.example.org", subject: `SV-AI-2026-CLAIM:${seatId}:${pubkeyHex}:${coiFlag}` });
+  } catch {
+    refused = true;
+  }
+  assert(refused, "Plaintext seat / voter-key subjects are refused (they would link the email to the ballot)");
+  refused = false;
+  try {
+    km.buildMailtoChallenge({ recipientDomain: "rationalprocess.eth", subject: `SV-AI-2026-CLAIM:${commitmentHex}` });
+  } catch {
+    refused = true;
+  }
+  assert(refused, "ENS names are refused as mail domains (they cannot receive mail)");
 
   // ----------------------------------------------------
   // TEST 3: SV-15 SHA-256 WebCrypto Alignment & 213-Byte Domain Separation
@@ -150,7 +164,7 @@ async function runTests() {
       merkleRoot: panelMerkleRoot
     },
     panel: "ai-2026-q4",
-    seat_id: seatId,
+    public_seat_id: publicSeatId, // never the private seat (0 for an anonymous ballot)
     coi_declared: false,
     voter_pubkey: pubkeyHex,
     votes: [
@@ -270,19 +284,21 @@ async function runTests() {
   assert(modulusHash.startsWith("0x"), "TreePoseidon32 successfully hashed 32 modulus limbs");
 
   // ----------------------------------------------------
-  // TEST 8: Salted Leaf Commitment & Derived Nullifier
+  // TEST 8: Leaf & Nullifier Shape (mock hash; the real Poseidon formulas and the unlinkability /
+  // double-vote properties are tested in circuits/test/panel.test.js and circuits/test/circuit.test.js)
   // ----------------------------------------------------
-  console.log("\n[Test 8] Salted Commitment & Nullifier Computation...");
+  console.log("\n[Test 8] Identity-Commitment Leaf & Voter-Secret Nullifier (shape only)...");
   const email = "yoshua.bengio@umontreal.ca";
   const emailHash = await sha256Hex(email);
-  const domainHash = mockPoseidon(["umontreal.ca"]);
-  const leaf = mockPoseidon([seatId, emailHash, domainHash]);
-  assert(leaf.startsWith("0x"), "Computed salted leaf hash");
+  const voterSecret = "0x" + Array.from(crypto.getRandomValues(new Uint8Array(31))).map(b => b.toString(16).padStart(2, "0")).join("");
+  const idCommitment = mockPoseidon([1, voterSecret]);
+  const leaf = mockPoseidon([seatId, coiFlag, emailHash, idCommitment]);
+  assert(leaf.startsWith("0x"), "Computed panel leaf with the enrolled identity commitment");
 
-  const seatNullifier = mockPoseidon([seatId, electionEpoch, modulusHash, chainId, verifyingContract]);
-  assert(seatNullifier.startsWith("0x"), "Derived seat nullifier with domain separation");
+  const seatNullifier = mockPoseidon([2, voterSecret, coiFlag, electionEpoch, chainId, verifyingContract]);
+  assert(seatNullifier !== mockPoseidon([seatId, coiFlag, electionEpoch, chainId, verifyingContract]), "Nullifier is not the enumerable seat-derived formula");
 
-  const nextEpochNullifier = mockPoseidon([seatId, 202704, modulusHash, chainId, verifyingContract]);
+  const nextEpochNullifier = mockPoseidon([2, voterSecret, coiFlag, 202704, chainId, verifyingContract]);
   assert(seatNullifier !== nextEpochNullifier, "Nullifiers vary deterministically across election epochs");
 
   // ----------------------------------------------------

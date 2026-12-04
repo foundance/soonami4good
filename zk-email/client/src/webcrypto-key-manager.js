@@ -8,16 +8,26 @@
  * 4. RFC 8785 (JCS) deterministic canonical JSON ballot serialization & signing.
  * 5. Public key affine coordinate extraction [x, y] and 64-bit limb formatting for SNARK circuits.
  * 6. Server-Sent Events (SSE) listener for out-of-band DKIM headers.
+ * 7. Local storage of the enrolment voter secret (see voter-identity.js).
+ *
+ * Anonymity (zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md): the voter key is a public signal of the
+ * ballot, so one key must never serve two elections. A named ballot in one election would otherwise
+ * identify an anonymous ballot cast with the same key in another. Keys are stored per `keyScope`.
  */
 
 const DB_NAME = "ScientificVoteKeystore";
 const DB_VERSION = 1;
 const STORE_NAME = "keys";
 const KEY_ALIAS = "sv_ephemeral_identity";
+const SECRET_ALIAS = "sv_voter_secret";
 
 export class WebCryptoKeyManager {
-  constructor(brokerBaseUrl = "http://localhost:8088") {
+  /**
+   * @param keyScope election scope for the voter key, e.g. `${chainId}:${verifyingContract}:${electionEpoch}`
+   */
+  constructor(brokerBaseUrl = "http://localhost:8088", { keyScope = "default" } = {}) {
     this.brokerBaseUrl = brokerBaseUrl;
+    this.keyAlias = `${KEY_ALIAS}:${keyScope}`;
     this.db = null;
     this.keyPair = null;
     this.pubkeyHex = null;
@@ -58,7 +68,7 @@ export class WebCryptoKeyManager {
    * Loads existing keypair or generates a non-exportable WebCrypto keypair
    */
   async loadOrCreateKeyPair() {
-    const existing = await this._getStoredKey(KEY_ALIAS);
+    const existing = await this._getStoredKey(this.keyAlias);
     if (existing && existing.privateKey && existing.publicKey) {
       this.keyPair = existing;
       this.pubkeyHex = await this._exportPubkeyHex(existing.publicKey);
@@ -82,7 +92,23 @@ export class WebCryptoKeyManager {
     this.pubkeyHex = await this._exportPubkeyHex(this.keyPair.publicKey);
 
     // Save key references to store
-    await this._putStoredKey(KEY_ALIAS, this.keyPair);
+    await this._putStoredKey(this.keyAlias, this.keyPair);
+  }
+
+  /**
+   * Stores the enrolment voter secret (bigint) on this device only. It is extractable by design
+   * (it is a circuit input), so an XSS on the app origin could read it: keep the app origin
+   * script-minimal and keep the offline backup code from voter-identity.js.
+   * @param scope enrolment scope, e.g. `${panelId}:${electionEpoch}` (the contract does not exist yet)
+   */
+  async storeVoterSecret(scope, secret) {
+    await this._putStoredKey(`${SECRET_ALIAS}:${scope}`, BigInt(secret).toString(16));
+  }
+
+  /** Returns the stored voter secret for `scope` as a bigint, or null if this device never enrolled. */
+  async loadVoterSecret(scope) {
+    const hex = await this._getStoredKey(`${SECRET_ALIAS}:${scope}`);
+    return typeof hex === "string" && hex.length > 0 ? BigInt("0x" + hex) : null;
   }
 
   /**
@@ -136,18 +162,22 @@ export class WebCryptoKeyManager {
   }
 
   /**
-   * Constructs the zero-secret mailto: URI.
+   * Constructs the zero-secret mailto: URI. Used for both emails a voter sends, through the same
+   * worker and relay:
    * @param recipientDomain dedicated verification mail domain (required; no default)
-   * @param subject `SV-AI-2026-CLAIM:<64 hex>` from circuits/scripts/inputs.js claimSubject(),
-   *        i.e. the Poseidon commitment to (voter key, publicSeatId, coiFlag, epoch, chainId, contract)
-   *        that the circuit checks against the DKIM-signed Subject header.
+   * @param subject either
+   *        `SV-AI-2026-ENROLL:<64 hex>` (enrolment, before the panel root is frozen): the identity
+   *        commitment from circuits/scripts/inputs.js enrollSubject(); or
+   *        `SV-AI-2026-CLAIM:<64 hex>` (ballot claim): claimSubject(), the blinded Poseidon commitment
+   *        to (voter key, publicSeatId, coiFlag, epoch, chainId, contract, blinding) that the circuit
+   *        checks against the DKIM-signed Subject header. Keep the blinding until the proof is built.
    */
   buildMailtoChallenge({ recipientDomain, subject }) {
     if (!recipientDomain || /\.eth$/i.test(recipientDomain)) {
       throw new Error("recipientDomain must be a real mail domain (ENS names cannot receive mail)");
     }
-    if (!/^SV-AI-2026-CLAIM:[0-9a-f]{64}$/.test(subject || "")) {
-      throw new Error("subject must be SV-AI-2026-CLAIM:<64 lower-case hex commitment>");
+    if (!/^SV-AI-2026-(CLAIM|ENROLL):[0-9a-f]{64}$/.test(subject || "")) {
+      throw new Error("subject must be SV-AI-2026-CLAIM:<64 hex> or SV-AI-2026-ENROLL:<64 hex>");
     }
     const challengeId = this.generateChallengeId();
     const recipient = `verify-${challengeId}@${recipientDomain}`;
