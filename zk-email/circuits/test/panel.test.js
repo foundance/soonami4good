@@ -110,6 +110,8 @@ test("panel tree refuses layouts that would allow a second ballot per lane or a 
   const cases = [
     [[ok, { ...ok, address: "alice2@example.edu", idCommitment: 0n }], /duplicate seat 7 in lane 0/],
     [[ok, { seatId: 8n, coiFlag: 0n, address: "alice@example.edu" }], /address already holds a seat in lane 0/],
+    // One mailbox in another case: two seats, two nullifiers, if it were let through.
+    [[ok, { seatId: 8n, coiFlag: 0n, address: "Alice@Example.edu" }], /address already holds a seat in lane 0/],
     // Two people sharing one secret, in the same lane or across lanes.
     [[ok, { seatId: 8n, coiFlag: 0n, address: "bob@example.edu", idCommitment: c }], /already used by another address/],
     [[ok, { seatId: 8n, coiFlag: 1n, address: "bob@example.edu", idCommitment: c }], /already used by another address/],
@@ -160,12 +162,12 @@ function enrolmentFixture(poseidon) {
   ];
   const secret = newVoterSecret();
   const idCommitment = identityCommitment(poseidon, secret);
-  function record({ subject = enrollSubject(idCommitment), from = "Alice <alice@example.edu>", d = "example.edu", s = "sel", key = edu, extra = "" } = {}) {
+  function record({ subject = enrollSubject(idCommitment), from = "Alice <alice@example.edu>", d = "example.edu", s = "sel", key = edu, extra = "", t } = {}) {
     const signedHeaders =
       `from:${from}\r\n` + extra +
       `to:verify-00112233445566778899aabbccddeeff@verify.example.org\r\n` +
       `subject:${subject}\r\n` +
-      `dkim-signature:v=1; a=rsa-sha256; c=relaxed/relaxed; d=${d}; s=${s}; h=from:to:subject; bh=AAAA; b=`;
+      `dkim-signature:v=1; a=rsa-sha256; c=relaxed/relaxed; d=${d}; s=${s}; ${t === undefined ? "" : `t=${t}; `}h=from:to:subject; bh=AAAA; b=`;
     const signature = bytesToBigInt(crypto.sign("sha256", Buffer.from(signedHeaders, "latin1"), key.privateKey));
     return { signedHeaders, signature, modulus: key.modulus };
   }
@@ -204,8 +206,23 @@ test("enrolment: rejects forged, misaligned, ambiguous and malformed enrolments"
     [fx.record({ from: "mallory@example.edu" }), /holds no seat/],
     [fx.record({ from: "dup@example.edu" }), /two seats in one lane/],
     [fx.record({ extra: "from:Mallory <mallory@example.edu>\r\n" }), /exactly one From/],
+    [fx.record({ extra: "auto-submitted:auto-replied\r\n" }), /automatic replies cannot enrol/],
   ];
   for (const [rec, err] of cases) assert.throws(() => verifyEnrollment(poseidon, rec, fx), err);
+});
+
+test("enrolment window: the signed DKIM t= must fall inside it, so old enrolment emails cannot be replayed", async () => {
+  const poseidon = await getPoseidon();
+  const fx = enrolmentFixture(poseidon);
+  const window = { notBefore: 1_790_000_000, notAfter: 1_791_000_000 };
+  const e = verifyEnrollment(poseidon, fx.record({ t: 1_790_500_000 }), { ...fx, window });
+  assert.equal(e.idCommitment, fx.idCommitment);
+  assert.throws(() => verifyEnrollment(poseidon, fx.record({ t: 1_700_000_000 }), { ...fx, window }), /outside the enrolment window/);
+  assert.throws(() => verifyEnrollment(poseidon, fx.record(), { ...fx, window }), /t= timestamp is required/);
+  // t= is covered by the signature: editing it breaks the RSA check.
+  const edited = fx.record({ t: 1_700_000_000 });
+  edited.signedHeaders = edited.signedHeaders.replace("t=1700000000", "t=1790500000");
+  assert.throws(() => verifyEnrollment(poseidon, edited, { ...fx, window }), /does not verify/);
 });
 
 test("enrolment: conflicting commitments for one seat need a human decision; seats without one stay named-only", async () => {
@@ -227,6 +244,9 @@ test("enrolment: conflicting commitments for one seat need a human decision; sea
   // A panellist who copies alice's published commitment into their own ENROLL email is refused at the tree.
   const copied = verifyEnrollment(poseidon, fx.record({ from: "twice@example.edu" }), fx);
   assert.throws(() => buildPanelTree(poseidon, applyEnrollments(provisional, [e, copied])), /already used by another address/);
+  // The list changed after verification (seat 7 reassigned): the commitment must not move with the seat.
+  const reassigned = provisional.map((s) => (s.seatId === 7n ? { ...s, address: "bob2@example.edu" } : s));
+  assert.throws(() => applyEnrollments(reassigned, [e]), /not held by alice@example\.edu/);
 });
 
 test("From address extraction matches the circuit's reveal (angle brackets or bare)", () => {

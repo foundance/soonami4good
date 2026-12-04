@@ -67,11 +67,14 @@ function bigintToBytes(x, len) {
  * record:   { signedHeaders, signature (bigint), modulus (bigint) }
  * dkimKeys: [{ domain, selector, keyHash }]  allow-listed keys from the DNS snapshot
  * seats:    [{ seatId, coiFlag, address }]   provisional panel list (at most one seat per address and lane)
+ * window:   optional { notBefore, notAfter } in unix seconds (the enrolment window). When given, the
+ *           signed DKIM t= timestamp must be present and inside it, so an old enrolment email (held by
+ *           a mail admin or the relay, say) cannot be replayed into a later enrolment.
  * Returns { address, idCommitment, seats: [{ seatId, coiFlag }], dkimDomain, dkimSelector }. The
  * commitment applies to every seat the address holds (one per lane at most; the nullifier includes
  * the lane, so one secret still gives one ballot per lane). Throws on any failure.
  */
-export function verifyEnrollment(poseidon, record, { dkimKeys, seats }) {
+export function verifyEnrollment(poseidon, record, { dkimKeys, seats, window }) {
   const lines = headerLines(record.signedHeaders);
   const named = (n) => lines.filter(([k]) => k === n);
   const froms = named("from");
@@ -83,6 +86,10 @@ export function verifyEnrollment(poseidon, record, { dkimKeys, seats }) {
   if (sigs.length !== 1 || lines[lines.length - 1][0] !== "dkim-signature") {
     throw new Error("signed block must end with exactly one DKIM-Signature header");
   }
+  // An automatic reply can echo a Subject someone else chose (the worker also refuses these).
+  if (named("auto-submitted").some(([, v]) => v.trim().toLowerCase() !== "no")) {
+    throw new Error("automatic replies cannot enrol");
+  }
 
   const tags = parseDkimTags(sigs[0][1]);
   if (tags.v !== "1" || tags.a !== "rsa-sha256") throw new Error("DKIM signature must be v=1, a=rsa-sha256");
@@ -92,6 +99,11 @@ export function verifyEnrollment(poseidon, record, { dkimKeys, seats }) {
   const d = (tags.d || "").toLowerCase();
   const sel = tags.s || "";
   if (!d || !sel) throw new Error("DKIM d= and s= are required");
+  if (window) {
+    const t = /^\d{1,12}$/.test(tags.t || "") ? Number(tags.t) : NaN;
+    if (!Number.isFinite(t)) throw new Error("DKIM t= timestamp is required inside an enrolment window");
+    if (t < window.notBefore || t > window.notAfter) throw new Error(`DKIM t=${tags.t} is outside the enrolment window`);
+  }
 
   const key = dkimKeys.find((k) => k.domain.toLowerCase() === d && k.selector === sel);
   if (!key) throw new Error(`no allow-listed DKIM key for ${sel}._domainkey.${d}`);
@@ -137,14 +149,20 @@ export function verifyEnrollment(poseidon, record, { dkimKeys, seats }) {
  * Merge verified enrolments into the provisional seat list (seats without one get idCommitment 0,
  * i.e. named ballots only). Two different commitments for one seat need a human decision (one may
  * come from someone who briefly controlled the mailbox), so they are refused, not overwritten.
+ * Each enrolled seat must still be held by the address that enrolled it: if the list changed after
+ * verification, re-verify instead of moving a commitment to someone else's seat.
  */
 export function applyEnrollments(seats, enrollments) {
   const slot = (s) => `${BigInt(s.coiFlag)}:${BigInt(s.seatId)}`;
+  const holder = new Map(seats.map((s) => [slot(s), s.address]));
   const bySeat = new Map();
   for (const e of enrollments) {
     const c = BigInt(e.idCommitment);
     for (const s of e.seats) {
       const key = slot(s);
+      if (holder.get(key) !== e.address) {
+        throw new Error(`seat ${s.seatId} in lane ${s.coiFlag} is not held by ${e.address} in this list: re-verify the enrolment`);
+      }
       if (bySeat.has(key) && bySeat.get(key) !== c) {
         throw new Error(`conflicting enrolments for seat ${s.seatId} in lane ${s.coiFlag}: resolve with the panellist out of band`);
       }

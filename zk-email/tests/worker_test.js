@@ -1,7 +1,7 @@
 // Unit tests for the Cloudflare Email Worker (relayer/cloudflare/worker.js).
 // Run: node tests/worker_test.js
 import assert from "node:assert/strict";
-import worker, { checkEnv, parseRecipient, readHeaderBlock } from "../relayer/cloudflare/worker.js";
+import worker, { checkEnv, isAutoReply, parseRecipient, readHeaderBlock } from "../relayer/cloudflare/worker.js";
 
 const SECRET = "x".repeat(64);
 const CID = "00112233445566778899aabbccddeeff";
@@ -97,6 +97,22 @@ await t("unsigned mail is rejected", async () => {
   await worker.email(m, ENV);
   assert.match(m.rejected, /DKIM/);
   assert.equal(calls.length, 0);
+});
+
+await t("automatic replies are rejected (they can echo a Subject chosen by someone else)", async () => {
+  mockFetch(202);
+  for (const extra of ["Auto-Submitted: auto-replied\r\n", "X-Autoreply: yes\r\n", "Precedence: auto_reply\r\n"]) {
+    const m = message(`verify-${CID}@verify.example.org`, extra + RAW);
+    await worker.email(m, ENV);
+    assert.match(m.rejected, /Automatic replies/);
+  }
+  assert.equal(calls.length, 0);
+  // Ordinary mail: "Auto-Submitted: no" and Exchange's X-Auto-Response-Suppress are not auto-replies.
+  assert.equal(isAutoReply("Auto-Submitted: no\r\nX-Auto-Response-Suppress: All\r\n" + HEADERS), false);
+  const ok = message(`verify-${CID}@verify.example.org`, "X-Auto-Response-Suppress: All\r\n" + RAW);
+  await worker.email(ok, ENV);
+  assert.equal(ok.rejected, null);
+  assert.equal(calls.length, 1);
 });
 
 await t("relay error bounces the mail", async () => {
