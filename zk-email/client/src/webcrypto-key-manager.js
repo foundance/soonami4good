@@ -36,9 +36,19 @@ export class WebCryptoKeyManager {
   }
 
   /**
-   * Initializes IndexedDB storage with graceful in-memory fallback
+   * Initializes IndexedDB storage with graceful in-memory fallback, then loads or creates the voter key
+   * for this keyScope.
    */
   async init() {
+    await this.openStore();
+    await this.loadOrCreateKeyPair();
+  }
+
+  /**
+   * Opens IndexedDB storage only (no voter key is created). The enrolment screen uses this to keep the
+   * voter secret per enrolment scope without minting an unused voter key.
+   */
+  async openStore() {
     try {
       if (typeof indexedDB === "undefined") {
         throw new Error("IndexedDB not available");
@@ -61,8 +71,6 @@ export class WebCryptoKeyManager {
       console.warn("[WebCryptoKeyManager] IndexedDB unavailable or blocked (Incognito mode). Falling back to in-memory key storage.");
       this.db = null;
     }
-
-    await this.loadOrCreateKeyPair();
   }
 
   /**

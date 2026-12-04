@@ -6,8 +6,8 @@
   "type": "module",
   "scripts": {
     "compile": "node scripts/compile.js",
-    "test": "node --test --test-timeout=3600000 test/panel.test.js test/circuit.test.js",
-    "test:fast": "node --test test/panel.test.js"
+    "test": "node --test --test-timeout=3600000 test/panel.test.js test/client-poseidon.test.js test/circuit.test.js",
+    "test:fast": "node --test test/panel.test.js test/client-poseidon.test.js"
   },
   "license": "MIT",
   "devDependencies": {
