@@ -69,7 +69,7 @@ To counteract citation inflation and multi-hundred-author conference papers:
         │                                  │                            │                       │                       │
  2. Click "mailto:"                        │                            │                       │                       │
     verify-<nonce>@rationalprocess.eth ───>│                            │                       │                       │
-    Subject: CLAIM:<seatId>:<pk>:<coi>     │ 3. Signs DKIM (RSA)        │                       │                       │
+    Subject: SV-AI-2026-CLAIM:<64 hex>     │ 3. Signs DKIM (RSA)        │                       │                       │
                                            │    h=from:to:subj:date     │                       │                       │
                                            │───────────────────────────>│                       │                       │
                                                                         │ 4. Extract headers    │                       │

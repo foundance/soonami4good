@@ -302,7 +302,9 @@ export function voterPubkeyLimbs(uncompressed) {
  * signature, modulus: RSA signature and public modulus as bigint.
  * seatId: the voter's seat number in the lane claim.coiFlag (private; the lane is public).
  * voterSecret: the enrolled voter secret, or null for a seat that did not enrol (named ballots only).
- * panelTree: buildPanelTree() result; dkimTree: buildDkimKeyTree() result.
+ * panelTree: buildPanelTree() result; dkimTree: buildDkimKeyTree() result. Build both in the browser
+ *        from the full published lists, and take the modulus from the full key snapshot. Asking a
+ *        server for one seat's path or one institution's key would tell it who is about to vote.
  * claim: { voterPubkey, publicSeatId, coiFlag, electionEpoch, chainId, verifyingContract, blinding },
  *        the public inputs plus the Subject blinding.
  * The returned object contains the voter secret: keep it in the browser, never send it to a server.

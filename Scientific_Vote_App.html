@@ -2006,6 +2006,8 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
     const limbs = getPubkeyLimbs(pubkeyHex);
     const randHex = (n = 32) => Array.from(crypto.getRandomValues(new Uint8Array(n))).map(b => b.toString(16).padStart(2, "0")).join("");
     const nullifier = "0x" + randHex(32); // DEMO value; real: Poseidon(2, voterSecret, lane, epoch, chainId, contract)
+    // DEMO value. It is published in the bundle, so it must never be the claim (Subject) commitment:
+    // the mail path saw that next to the voter's From address.
     const ballotCommitment = "0x" + randHex(32);
     const simulated = !(proverResult && proverResult.simulated === false);
     // An anonymous bundle must not reveal how the email reached the prover (relay or uploaded .eml).

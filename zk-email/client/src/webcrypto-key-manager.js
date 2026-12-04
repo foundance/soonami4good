@@ -11,8 +11,9 @@
  * 7. Local storage of the enrolment voter secret (see voter-identity.js).
  *
  * Anonymity (zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md): the voter key is a public signal of the
- * ballot, so one key must never serve two elections. A named ballot in one election would otherwise
- * identify an anonymous ballot cast with the same key in another. Keys are stored per `keyScope`.
+ * ballot, so one key must never serve two elections or two lanes. A named ballot in one election (or
+ * lane) would otherwise identify an anonymous ballot cast with the same key in another. Keys are
+ * stored per `keyScope` (BallotBox.voterKeyScope() scopes them per election and lane).
  */
 
 const DB_NAME = "ScientificVoteKeystore";
@@ -23,7 +24,7 @@ const SECRET_ALIAS = "sv_voter_secret";
 
 export class WebCryptoKeyManager {
   /**
-   * @param keyScope election scope for the voter key, e.g. `${chainId}:${verifyingContract}:${electionEpoch}`
+   * @param keyScope election and lane scope for the voter key, e.g. `${chainId}:${verifyingContract}:${electionEpoch}:lane0`
    */
   constructor(brokerBaseUrl = "http://localhost:8088", { keyScope = "default" } = {}) {
     this.brokerBaseUrl = brokerBaseUrl;

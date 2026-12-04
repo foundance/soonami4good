@@ -251,6 +251,12 @@ handle on an anonymous ballot in the other.
   lane (`BallotBox.voterKeyScope()`).
 - **Prove in the browser.** The circuit input contains `s` and the blinding (`zk-prover.worker.js`). Never
   use a remote prover, and never publish the circuit input.
+- **Fetch nothing per seat or per institution.** The browser takes the DKIM key from the full published
+  key snapshot and builds its panel path and DKIM key-set path from the full published lists (the panel
+  audit list and the key-hash list). A server that answers "the path for seat N" or "the key for
+  institution K" learns which seat or institution is about to vote.
+- **Never publish the claim commitment.** The Subject hex appeared on the mail path next to the From
+  address. A bundle or receipt that repeats it links the ballot to the email, blinding or not.
 - **Enrolment window.** Pass the window to `verifyEnrollment()` so that the signed DKIM `t=` is checked.
 - **Named or anonymous: decide before submitting.** The nullifier is the same for both. A named
   submission that becomes public (mempool, a reverted transaction, a shared bundle) links that lane's

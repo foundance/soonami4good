@@ -72,7 +72,7 @@ The application is engineered to provide an effortless, high-trust experience th
 * **What happens:** The voter proves they belong to the selected seat or organization without revealing their inbox or private key.
 * **The Technology:**
   1. The browser generates a short cryptographic challenge binding the voter's ephemeral public key:
-     `SV-AI-2026-CLAIM:seat=0:lane=sci:anon=0:coi=0:pk=0x040b9730...`
+     `SV-AI-2026-CLAIM:<64 hex>`, a commitment to that key, the lane and the seat disclosure, mixed with a private random value. Nobody on the mail path can match the email to a published ballot.
   2. The voter sends a blank email from their institutional address (`@umontreal.ca`, `@berkeley.edu`, `@stanford.edu`) to the system verifier address (`verify@rationalprocess.eth`).
   3. Alternatively, mobile voters simply scan the **dynamic on-screen QR code**, which deep-links directly into their mobile email client (Gmail, Apple Mail, Outlook Web) with pre-filled headers.
   4. The university mail server signs the email headers using standard **RSA-2048 DKIM**.

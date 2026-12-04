@@ -89,6 +89,10 @@ test("anonymous bundle: no seat, no private prover data, no creation time, valid
   const box = new BallotBox({ ...CONFIG, keyManagerFactory: sharedKeystore().factory });
   box.setIdentityBinding(SEAT, false, true);
   await box.init();
+  // The mail path and the relay saw the claim Subject and the challenge address next to the From
+  // address, so the bundle must repeat neither.
+  const claimHex = "c1a1".repeat(16);
+  const mail = box.prepareEmailClaim({ recipientDomain: "verify.example.org", subject: `SV-AI-2026-CLAIM:${claimHex}` });
   box.recordAnswer("s1", 7, "str");
   box.setVerificationProof(proverOutput(box, { publicSeatId: 0, coiFlag: 0 }));
   const bundle = await box.finalizeBallotBundle();
@@ -96,7 +100,9 @@ test("anonymous bundle: no seat, no private prover data, no creation time, valid
 
   assert.equal(bundle.ballot.payload.public_seat_id, 0);
   assert.equal(bundle.ballot.payload.anonymous, true);
-  for (const marker of PRIVATE_MARKERS) assert.ok(!json.includes(marker), `bundle must not contain ${marker}`);
+  for (const marker of [...PRIVATE_MARKERS, claimHex, "SV-AI-2026-CLAIM", mail.challengeId]) {
+    assert.ok(!json.includes(marker), `bundle must not contain ${marker}`);
+  }
   assert.ok(!(`timestamp` in bundle.ballot.payload) && !(`created_at` in bundle), "no creation time on anonymous ballots");
   assert.deepEqual(Object.keys(bundle.zk_proof).sort(), ["proof", "publicSignals"]);
   assert.equal(bundle.zk_proof.publicSignals.length, 12);

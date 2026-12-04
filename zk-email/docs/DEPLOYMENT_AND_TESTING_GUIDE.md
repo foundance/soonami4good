@@ -246,7 +246,7 @@ Navigate to `https://rationalprocess.eth.limo` (or local file `Scientific Vote A
 ### Step 4: `mailto:` Verification Challenge (Screen 5)
 1. The app displays the generated challenge:
    - Recipient: `verify-<challenge_id>@rationalprocess.eth`
-   - Subject: `SV-AI-2026-CLAIM: <seat_id>:<voter_pubkey_hash>:<coi_flag>`
+   - Subject: `SV-AI-2026-CLAIM:<64 hex>`, a blinded Poseidon commitment to the voter key, `publicSeatId`, lane, epoch, chain and contract. Everyone on the mail path can read the Subject, so it never shows the seat or the voter key (see [10_ANONYMITY_AND_ENROLLMENT.md](10_ANONYMITY_AND_ENROLLMENT.md)).
 2. Click the `mailto:` link or copy the subject into your university webmail (e.g. Gmail/Outlook for `@stanford.edu`).
 3. Send the blank email.
 
@@ -255,7 +255,7 @@ Navigate to `https://rationalprocess.eth.limo` (or local file `Scientific Vote A
 2. Worker isolates `DKIM-Signature`, `from`, `to`, `subject` headers and pushes to the Actix-Web broker.
 3. The broker pushes raw canonical headers over SSE to the waiting browser session.
 4. The browser:
-   - Automatically downloads the institutional DKIM RSA-2048 public key.
+   - Takes the institution's DKIM RSA-2048 key from the full published key snapshot and builds both Merkle paths locally. A request for one institution's key or one seat's path would tell the server who is about to vote.
    - Computes the Groth16 witness using `@zk-email/circuits` and SnarkJS Wasm in WebWorker.
    - Outputs zero-knowledge proof $\pi = (A, B, C)$ and public signals.
 
