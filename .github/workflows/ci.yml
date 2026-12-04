@@ -1,0 +1,73 @@
+# Runs the existing test suites on dev. No secrets, no deploy, no publishing, no ptau or zkey download
+# (the full circuit test with compilation and the trusted setup are not part of CI).
+name: CI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  js:
+    name: Circuits (fast), zk-email and panel manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Circuit design tests (no compilation, no trusted setup)
+        working-directory: zk-email/circuits
+        run: |
+          npm ci --ignore-scripts
+          npm run test:fast
+      - name: zk-email tests (worker, client, proof gate, enrolment, prover worker, relay client)
+        working-directory: zk-email
+        run: npm test
+      - name: Panel manifests (schema, validator, example, invitation codes)
+        run: npm run test:panels
+
+  contracts:
+    name: Contracts (forge test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: forge test
+        working-directory: zk-email
+        run: forge test
+
+  relay-and-app:
+    name: Relay (cargo test) and app browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Relay tests
+        working-directory: zk-email/relayer
+        run: cargo test --locked
+      - name: Build the relay binary for the app end-to-end test
+        working-directory: zk-email/relayer
+        run: cargo build --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: App browser tests (headless Chrome; sign-in against the real relay with a virtual passkey)
+        env:
+          REQUIRE_BROWSER: "1"
+          REQUIRE_RELAY: "1"
+        run: |
+          export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
+          echo "browser: $CHROME_PATH"
+          npm run test:app
