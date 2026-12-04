@@ -12,6 +12,12 @@
 //! * Headers are delivered at most once and expire after `CHALLENGE_TTL`; nothing is persisted.
 //! * Headers are forwarded verbatim. DKIM canonicalisation is done client-side by the
 //!   zk-email input generator; a lossy server-side canonicalisation would break the signature.
+//!
+//! Optional account module (src/accounts, enabled by RELAY_DB_PATH): passkey sign-in, profiles,
+//! invitations and pledge counters. It is separate from the challenge broker and never sees a
+//! challenge id, seat, commitment, nullifier or ballot.
+
+mod accounts;
 
 use actix_cors::Cors;
 use actix_web::{http::Method, web, App, HttpRequest, HttpResponse, HttpServer, Responder};
@@ -371,6 +377,78 @@ fn build_cors() -> Cors {
     cors
 }
 
+/// Account endpoints when the module is enabled: shared state and the account CORS origins.
+type AccountsSetup = Option<(web::Data<accounts::AccountsState>, Vec<String>)>;
+
+/// Registers every relay route; used by `main` and by the tests. The account scopes come first: the
+/// empty-prefix scope after them matches every path, and its GET-only CORS must never answer an
+/// account preflight. The challenge routes keep exactly the CORS policy they had before.
+fn configure_app(cfg: &mut web::ServiceConfig, broker: Arc<ChallengeBroker>, relay: RelayConfig, accounts: AccountsSetup) {
+    cfg.app_data(web::Data::new(broker))
+        .app_data(web::Data::new(relay))
+        .app_data(web::PayloadConfig::new(MAX_HEADER_BYTES));
+    if let Some((state, origins)) = accounts {
+        accounts::configure(cfg, state, &origins);
+    }
+    cfg.service(
+        web::scope("")
+            .wrap(build_cors())
+            .service(health)
+            .service(push_challenge_email)
+            .service(stream_challenge_headers)
+            .service(get_dkim_snapshot),
+    );
+}
+
+/// Reads the account module configuration. Exits (fail closed) on any invalid or half-set value.
+fn accounts_from_env() -> AccountsSetup {
+    let config = match accounts::config::from_lookup(&|k| std::env::var(k).ok()) {
+        Ok(Some(c)) => c,
+        Ok(None) => {
+            info!("account module disabled (RELAY_DB_PATH unset)");
+            return None;
+        }
+        Err(e) => {
+            error!("{e}");
+            std::process::exit(2);
+        }
+    };
+    let store = match accounts::store::Store::open(&config.db_path) {
+        Ok(s) => s,
+        Err(e) => {
+            error!("cannot open RELAY_DB_PATH: {e}");
+            std::process::exit(2);
+        }
+    };
+    if let Some(path) = &config.invites_file {
+        let list = std::fs::read_to_string(path)
+            .map_err(|e| format!("cannot read INVITES_FILE: {e}"))
+            .and_then(|json| accounts::store::parse_invites(&json));
+        let added = list.and_then(|list| store.import_invitations(&list).map_err(|e| e.to_string()));
+        match added {
+            Ok(n) => info!("imported {n} new invitations"),
+            Err(e) => {
+                error!("{e}");
+                std::process::exit(2);
+            }
+        }
+    }
+
+    let (origins, warnings) = accounts::config::parse_cors_origins(&std::env::var("CORS_ALLOWED_ORIGINS").unwrap_or_default());
+    for w in warnings {
+        warn!("{w}");
+    }
+    if origins.is_empty() {
+        warn!("CORS_ALLOWED_ORIGINS lists no valid origin: browsers cannot reach the account endpoints");
+    }
+    for o in config.rp.origins.iter().filter(|o| !origins.contains(o)) {
+        warn!("WEBAUTHN_ORIGINS entry {o} is missing from CORS_ALLOWED_ORIGINS: the app on that origin cannot sign in");
+    }
+    info!("account module enabled (sessions idle timeout {}s)", config.session_idle_secs);
+    let state = accounts::AccountsState::from_config(store, &config, accounts::sessions::system_clock());
+    Some((web::Data::new(state), origins))
+}
+
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
     tracing_subscriber::fmt::init();
@@ -386,17 +464,12 @@ async fn main() -> std::io::Result<()> {
     info!("Scientific Vote zk-email relay listening on {bind} (terminate TLS in front of this)");
 
     let broker = Arc::new(ChallengeBroker::new());
+    // Built once, outside the per-worker factory, so all workers share sessions and ceremonies.
+    let accounts = accounts_from_env();
 
     HttpServer::new(move || {
-        App::new()
-            .wrap(build_cors())
-            .app_data(web::Data::new(broker.clone()))
-            .app_data(web::Data::new(cfg.clone()))
-            .app_data(web::PayloadConfig::new(MAX_HEADER_BYTES))
-            .service(health)
-            .service(push_challenge_email)
-            .service(stream_challenge_headers)
-            .service(get_dkim_snapshot)
+        let (broker, cfg, accounts) = (broker.clone(), cfg.clone(), accounts.clone());
+        App::new().configure(move |c| configure_app(c, broker, cfg, accounts))
     })
     .bind(bind)?
     .run()
