@@ -283,7 +283,8 @@ const accountTag = async (page) => (await page.text("#session-detail")).match(/a
 test("Google sign-in creates a recoverable profile: a new device opens it with its invitation; nothing from Google is stored", { skip }, async () => {
   const page = await browser.newIsolatedPage();
   await openApp(page, `?panel=${PANEL}&invite=${CODE_TANK_PAYS}`);
-  assert.equal(await page.eval(`document.querySelector("#btn-google").disabled`), false);
+  await page.waitFor(`document.body.dataset.googleSignIn`, { what: "the relay's sign-in methods" });
+  assert.equal(await page.eval(`document.querySelector("#btn-google").disabled`), false, "the relay offers Google");
   await googleSignIn(page);
   assert.equal(await page.eval("document.body.dataset.session"), "relay");
   assert.equal(await page.eval("document.body.dataset.signInMethod"), "google");
