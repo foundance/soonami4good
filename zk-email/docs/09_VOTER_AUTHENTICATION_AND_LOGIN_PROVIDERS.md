@@ -45,6 +45,15 @@ Must prove DKIM / ORCID Published verbatim COI  Proof-of-Personhood     Publishe
 ## 2. Deep Dive: Login Providers & Authentication Channels
 
 ### 2.1 Google Workspace / Google Sign-In
+
+> **Status 2026-12-07 (owner decision): Google is the recoverable, synchronizable sign-in for the relay
+> profile, offered next to passkeys.** As implemented it is an OIDC authorization code flow with PKCE run by
+> the relay (client secret on the relay only), with scope `openid` only: the relay keeps a keyed hash of the
+> Google account number and never an email address, name or hosted domain. Signing in with Google proves
+> nothing about a seat: a seat is still proved only by the zero-knowledge proof of the institutional DKIM
+> signature (and the enrolled voter secret for anonymous ballots), unchanged. Design, privacy limits and
+> configuration: [13_GOOGLE_SIGN_IN_AND_RECOVERY.md](13_GOOGLE_SIGN_IN_AND_RECOVERY.md). The text below is the
+> earlier target design; where it differs, doc 13 reflects the code.
 * **Primary Target Cohorts:** General Public (Vote 3) and Corporate Stakeholders (Vote 2).
 * **The "Google Contradiction" (Project Invariant):**
   As documented in the onboarding brief:

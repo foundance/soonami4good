@@ -1,6 +1,8 @@
 # 11. Accounts, invited roles, pledges and privacy
 
-**Status: 2026-12-04, branch `dev` (first production slice). Code, tests and decisions; nothing is deployed.**
+**Status: 2026-12-04, branch `dev` (first production slice), updated 2026-12-07 (Google sign-in, gas policy).
+Code, tests and decisions; nothing is deployed.** Google sign-in and profile recovery: doc 13. Who pays the gas,
+the DAO vault, receipts and live results: doc 14.
 Code: `zk-email/relayer/src/accounts` (relay, Rust), `zk-email/client/src/relay-account.js` (browser client),
 `Scientific_Vote_App.html` (step 1 sign-in, step 3 seal and cast), `panels/make-invites.mjs` (coordinator).
 Tests: `cargo test` in `zk-email/relayer`, `zk-email/tests/relay_account_test.js`,
@@ -12,10 +14,10 @@ The group agreed a 3-step flow, then the results:
 
 | Step | What happens | What leaves the browser |
 |---|---|---|
-| 1. Sign in (required) | Passkey sign-in on the relay account module. The member redeems the invitation code from their invitation email once; it sets the invited role and its permitted voting weight for that panel. | WebAuthn registration or assertion; the invitation code (the relay stores only its SHA-256). |
+| 1. Sign in (required) | Google sign-in (recoverable on any device, doc 13) or a passkey on the relay account module. The member redeems the invitation code from their invitation email once; it sets the invited role, its permitted voting weight and who pays the gas for that panel. | The Google authorization code or a WebAuthn registration or assertion; the invitation code (the relay stores only its SHA-256). |
 | 2. Vote | The member answers the panel's statements (from the panel manifest). | Nothing. |
-| 3. Seal and cast | The member proves eligibility with the claim email and the zero-knowledge proof (both in the browser), then seals: the ballot is signed locally and one unit of the role's weight is pledged on the relay. | One pledge request: `{"units": 1}` for the panel, with the session token. No ballot data. |
-| Results | Receipt of the sealed ballot and the panel results (sample data until the reveal). | Nothing (the sealed bundle is downloaded; on-chain submission is a later step). |
+| 3. Seal and cast | The member proves eligibility with the claim email and the zero-knowledge proof (both in the browser), then seals: the ballot is signed locally and one unit of the role's weight is pledged on the relay. Then the sealed ballot is submitted by who pays the gas (doc 14): sponsored ones to the cast queue for the DAO vault's batch, self-paid ones from the member's wallet. | One pledge request: `{"units": 1}` for the panel, with the session token, and no ballot data. Separately and without any account token: the cast to the cast queue (doc 14). |
+| Results | Receipt of the sealed ballot (queued, submitted, confirmed) and the live results by academics, think tanks and the public, labelled by source. Public: no sign-in needed. | Nothing from the account. |
 
 Enrolment is a separate screen (`?view=enrol`), used before the panel list is frozen. It is local only:
 the voter secret, its backup code and the identity commitment never reach the relay (doc 10, section 3).
@@ -29,7 +31,8 @@ relay session. When a relay is configured, the fallback is not offered.
 
 There are two separate identities, and the relay only ever sees the first:
 
-* the **account**: a passkey on the relay, its profile, and its invitation memberships;
+* the **account**: a Google link (a keyed hash of the Google account number, doc 13) and/or passkeys on the
+  relay, its profile, and its invitation memberships;
 * the **voter**: a seat on the panel list, proved with a DKIM-signed claim email and, for an anonymous
   ballot, the enrolled voter secret. This is checked by the circuit and `PanelRegistry`, not by the relay.
 
@@ -39,9 +42,10 @@ session, but nothing the relay receives or stores connects the account to the ba
 | Data | Browser | Relay account store | Public |
 |---|---|---|---|
 | Passkey public key, credential id, sign counter | passkey private key in the authenticator | yes | no |
+| Google account | signed in at Google | HMAC-SHA256 of the account number under `GOOGLE_SUBJECT_KEY` only; no email address, name, picture or hosted domain (scope `openid`) | no |
 | Display name (optional, no `@` allowed), followed panels | yes | yes (optional) | no |
 | Invitation code | typed once | SHA-256 only; which code an account redeemed is not recorded | no |
-| Invited role and permitted weight per panel, units pledged | yes | yes (membership row: role, counter) | no |
+| Invited role and permitted weight per panel, units pledged, gas switch | yes | yes (membership row: role, counter, `gas`) | no |
 | Draft answers | yes | **no** | no |
 | Panel email address | yes | **no** (no column; display names refuse `@`) | the audit list has its hash |
 | Voter secret, backup code | yes (plus the offline backup) | **never** | no |
@@ -65,6 +69,8 @@ How this is enforced in code:
   in front of the relay that records the `Authorization` header or joins profile ids with times or IPs.
 * The account endpoints never see a challenge id: the claim email goes through the challenge broker,
   which has no account and is unchanged. Network metadata can still link the two (section 3, limit 8).
+* Ballots never travel with the account: the cast queue (doc 14) is a separate module with its own database,
+  refuses any request carrying an `Authorization` header, and its CORS policy does not let a browser send one.
 
 ## 3. Invited roles and permitted voting weight
 
@@ -77,7 +83,8 @@ match (owner decision on the final values).
 **Invitations.** The coordinator generates one random code per invited address
 (`node panels/make-invites.mjs --panel <id> --role <role> --count <n> --out-dir <private dir>`). The code
 carries 128 bits of randomness. The private code list is mailed out (one code per invited address) and is
-never committed or given to the relay. The relay imports only `{code_sha256, panel_id, role}`
+never committed or given to the relay. The relay imports only `{code_sha256, panel_id, role}`, plus the
+optional `gas: "self_paid"` switch for think-tank invitations (`--gas self_paid`, doc 14)
 (`INVITES_FILE`); an extra field such as an email address makes the import fail. A member redeems a code
 once. An account holds at most one membership per panel, so two codes cannot be stacked on one account,
 and a redeemed code stays redeemed even if the account is deleted.
@@ -137,6 +144,9 @@ The request carries no ballot data, and the relay stores only the counter.
    relay operator must not learn this, serve the account endpoints and the challenge stream from separately
    operated hosts; submit with a delay or in batches.
 
+Limits 9 to 11 (Google sign-in) are in doc 13, section 3; the limits of the cast queue, self-paid wallets and
+live results are in doc 14, section 6.
+
 ### Stronger option for later: blind pledge tokens
 
 With RSA blind signatures (RFC 9474) the relay would sign one blinded token per permitted unit; the app
@@ -159,11 +169,15 @@ Malformed JSON, unknown fields, a wrong `Content-Type` or a body over 16 KB give
 | `POST /api/v1/auth/passkey/login/options` | `{}` | 200 `{ceremony_id, public_key}` with empty `allowCredentials` (discoverable passkeys, so the relay does not learn who signs in first); 503 |
 | `POST /api/v1/auth/passkey/login/verify` | `{ceremony_id, credential}` | 200 as register; 400 (bad ceremony or encoding); 401 `passkey sign-in failed` for an unknown credential, wrong user handle, bad signature or origin, or a signature counter that did not increase (one message for all) |
 | `POST /api/v1/auth/logout` | none | 204; 401 |
-| `GET /api/v1/profile` | none | 200 `{profile_id, display_name, academic_verification_status, memberships, panel_prefs}`; 401 |
+| `GET /api/v1/auth/methods` | none | 200 `{passkey: true, google: bool}` |
+| `POST /api/v1/auth/google/start`, `POST /api/v1/auth/google/verify` | doc 13 | Google sign-in, and linking Google to a signed-in profile |
+| `POST /api/v1/auth/passkey/add/options`, `.../add/verify` | doc 13 | a further passkey for the signed-in profile |
+| `GET /api/v1/profile` | none | 200 `{profile_id, display_name, academic_verification_status, sign_in_methods: {passkeys, google}, memberships, panel_prefs}`; 401 |
+| `DELETE /api/v1/profile/google` | none | 200 profile; 404 (not linked); 409 (Google is the only sign-in method) |
 | `PUT /api/v1/profile` | `{"display_name"?: string or null, "panel_prefs"?: [{panel_id, followed}]}` | 200; 400; 401 |
 | `DELETE /api/v1/profile` | none | 204: deletes the profile with its passkeys, memberships and preferences, and ends all its sessions; redeemed invitations stay redeemed |
 | `POST /api/v1/profile/invitations` | `{"code"}` (16 to 128 printable characters) | 200 profile; 400; 401; 404 (unknown or already used); 409 (already a member of that panel) |
-| `GET /api/v1/pledges/{panel_id}` | none | 200 `{panel_id, role, permitted_weight, pledged, remaining}`; 400; 401; 404 (no membership) |
+| `GET /api/v1/pledges/{panel_id}` | none | 200 `{panel_id, role, permitted_weight, pledged, remaining, gas}` (`gas`: `role_default` or `self_paid`); 400; 401; 404 (no membership) |
 | `POST /api/v1/pledges/{panel_id}` | `{"units"}` (1 to 1000) | 200 membership; 400 (also for any extra field); 401; 404; 409 `{error, membership}` once the weight is used up |
 
 The existing endpoints (`POST /api/v1/challenge/push/{id}`, `GET /api/v1/challenge/stream/{id}`,
@@ -205,13 +219,14 @@ real origins in `CORS_ALLOWED_ORIGINS` (it fails closed; list real origins only)
 | `ROLE_WEIGHTS` | Permitted weight per role, `role=n` pairs, each at most 1000. | `academic=1,think_tank=1,public=1` |
 | `INVITES_FILE` | Invitation hashes to import at startup (`panels/make-invites.mjs`). | unset |
 | `CORS_ALLOWED_ORIGINS` | App origins allowed to call the relay from a browser. | unset (accounts refuse browsers) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URIS`, `GOOGLE_SUBJECT_KEY` | Google sign-in (doc 13, section 4). All four or none. | unset (Google not offered) |
 
 Any invalid or half-set value, an unreadable database or an invalid `INVITES_FILE` stops the relay with
 exit code 2. On Unix the database file is created with mode 0600. Treat it as personal data: it holds
 passkey public keys, display names and memberships. Deleting an account removes them.
 
 Not in v1: rate limiting (ceremonies are capped at 10,000 open and sessions at 100,000), admin endpoints
-(pledge reset, invitation revocation), email magic links and OIDC providers.
+(pledge reset, invitation revocation), email magic links and OIDC providers other than Google.
 
 ## 6. KYC: placement only, not in v1
 
@@ -228,6 +243,15 @@ Owner decision: no KYC in the first version, but a place for it that does not ne
   list keeps only lane, seat, address hash, commitment and leaf (tested).
 * Relay profile: `academic_verification_status`, default `not_offered`, read-only, not linked to seats,
   commitments or nullifiers.
+* Relay pledge: `kyc::pledge_gate` (`zk-email/relayer/src/accounts/kyc.rs`) runs before every pledge and answers
+  `NotRequired` in v1. A later KYC step decides there, on the account only, whether a profile may pledge, which is
+  where fake identities would otherwise buy extra votes. A new variant of `KycDecision` forces every caller to
+  handle it.
+* App: `kycCheckpoint()` (`zk-email/client/src/kyc-hook.js`) is called where the ZK proof and the email proof are
+  handled: after the proof gate accepts a proof (stage `proof`) and right before the pledge (stage `pledge`). It
+  sees the manifest's `kyc_policy` and the account's role only, answers `not_required` in v1 (and throws if a
+  policy asks for KYC), and nothing it returns goes into the sealed ballot. Step 3 shows it as a visible row,
+  "Identity check (KYC): not required in v1", that never gates sealing.
 * Later, KYC would attest that the person controlling the panel mailbox (or an ORCID iD tied to it) is the
   listed academic, bound to the enrolment before the root is frozen. The leaf and the nullifier do not
   change, so uniqueness and unlinkability stay as they are; the risk is operational (KYC records identify
@@ -238,6 +262,7 @@ Owner decision: no KYC in the first version, but a place for it that does not ne
 * The app cannot produce a real proof yet (the browser prover bundle and the DKIM canonicaliser are a later
   slice), so a sealed ballot cannot be created end to end. The sealing rules are covered by
   `zk-email/tests/proof_gate_test.js`, and the browser tests show that a simulated proof never seals.
-* No submission relayer and no on-chain submission (manifest `policies.submission.mode` is
-  `download_bundle`).
+* Submission (doc 14) is implemented against placeholders: the demo manifest still says
+  `download_bundle`, no vault exists and no registry is deployed, so in this build a sealed ballot is
+  downloaded.
 * No blind pledge tokens (section 3), no admin endpoints, no rate limiting.
