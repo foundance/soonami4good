@@ -32,6 +32,9 @@ import {
   toJsonInput, unenrolledNullifier, voterPubkeyLimbs, toChunks, F, PARAMS, TAGS,
 } from "../scripts/inputs.js";
 import { dkimSignedData, verifyDkimSignature } from "../../client/src/dkim-canonical.js";
+import { poseidon as widePoseidon } from "../../client/src/poseidon-wide.js";
+import { buildClaim } from "../../client/src/claim.js";
+import { buildProverInput, dkimKeySet, panelTreeFromAuditList } from "../../client/src/prover-input.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = path.join(root, "circom", "email_ballot_verifier.circom");
@@ -488,6 +491,51 @@ test("a raw signed email as a mail server sends it, canonicalised in the browser
   assert.equal(pub[0], enrolledNullifier(fx.poseidon, { voterSecret: v.secret, coiFlag: 0n, ...SCOPE }));
   assert.equal(pub[2], fx.dkimTree.root, "anonymous: only the key-set root");
   assert.deepEqual(pub.slice(3, 8), [...claim.voterPubkey, 0n]);
+});
+
+test("the circuit input the browser assembles from the published lists alone satisfies the circuit", opts, async () => {
+  // client/src/prover-input.js with the client Poseidon: the panel tree rebuilt from the audit list, the key
+  // set from the key-hash list and the keys' DNS records, the claim from claim.js. No private seat data: the
+  // browser never learns another seat's address, and asks no server for its own path or key.
+  const fx = await fixture();
+  const v = fx.voters.bob; // enrolled, other.edu
+  const record = (k) => `v=DKIM1; k=rsa; p=${crypto.createPublicKey(k.privateKey).export({ type: "spki", format: "der" }).toString("base64")}`;
+  const published = {
+    auditList: JSON.parse(JSON.stringify(toJsonInput(fx.panel.publicList))),
+    keyHashes: fx.dkimTree.keyHashes.map(String),
+    keySnapshot: [["example.edu", fx.voters.alice.key], ["other.edu", v.key], ["corp.example", fx.voters.carol.key]].map(([domain, k]) => ({ domain, selector: "sel", record: record(k) })),
+  };
+  const panelTree = panelTreeFromAuditList(widePoseidon, published.auditList);
+  const keySet = dkimKeySet(widePoseidon, published);
+  const pubkeyHex = "0x" + crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({ format: "der", type: "spki" }).subarray(-65).toString("hex");
+  const claim = buildClaim({ pubkeyHex, publicSeatId: 0, coiFlag: 0, electionEpoch: EPOCH, chainId: CHAIN_ID, verifyingContract: "0x" + CONTRACT.toString(16).padStart(40, "0") });
+  const unsigned = [
+    "Received: from mail.other.edu by mx.verify.example.org; Tue, 8 Dec 2026 09:00:01 +0000",
+    "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=other.edu; s=sel; h=From:To:Subject:Date;",
+    " bh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=; b=",
+    `From: Bob <${v.address}>`,
+    "To: verify-00112233445566778899aabbccddeeff@verify.example.org",
+    `Subject: ${claimSubject(fx.poseidon, claim)}`,
+    "Date: Tue, 8 Dec 2026 09:00:00 +0000",
+    "",
+    "",
+  ].join("\r\n");
+  const b64 = crypto.sign("sha256", Buffer.from(dkimSignedData(unsigned).signedHeaders, "latin1"), v.key.privateKey).toString("base64");
+  const raw = unsigned.replace("; b=\r\n", `; b=${b64.slice(0, 64)}\r\n ${b64.slice(64)}\r\n`);
+
+  const { input, seatId } = await buildProverInput(widePoseidon, {
+    raw, claim, panelTree, keySet, voterSecret: v.secret,
+    expected: { panelMerkleRoot: fx.panel.root.toString(), dkimKeySetRoot: fx.dkimTree.root.toString() },
+  });
+  assert.equal(seatId, v.seatId, "the seat is found by the From address in the audit list");
+  const pub = await publicSignals(input);
+  assert.deepEqual(pub, [
+    enrolledNullifier(fx.poseidon, { voterSecret: v.secret, coiFlag: 0n, ...SCOPE }),
+    fx.panel.root,
+    fx.dkimTree.root, // anonymous: only the key-set root
+    ...claim.voterPubkey,
+    0n, 0n, EPOCH, CHAIN_ID, CONTRACT,
+  ]);
 });
 
 test("sanity: tree depths, seat range and constraint markers match the circuit source", () => {
