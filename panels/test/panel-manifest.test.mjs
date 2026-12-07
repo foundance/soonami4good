@@ -5,8 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  DISCLOSURE_MODES, LANE_KEYS, lanesWithSeats, manifestPath, MAX_SEAT_ID, PROTOCOL_V1, proverArtifactsConfigured, ROLE_NAMES,
-  SELECTION_STATUSES, SUBMISSION_MODES, validatePanelManifest,
+  BATCH_CADENCES, DISCLOSURE_MODES, GAS_MODES, gasModeFor, LANE_KEYS, lanesWithSeats, manifestPath, MAX_SEAT_ID, PROTOCOL_V1,
+  proverArtifactsConfigured, ROLE_NAMES, SELECTION_STATUSES, SUBMISSION_MODES, validatePanelManifest,
 } from "../panel-manifest.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,6 +41,41 @@ test("the JSON Schema agrees with the validator on the enumerations and the seat
   assert.equal(s.$defs.seatEntry.properties.seat_id.maximum, MAX_SEAT_ID);
   assert.equal(s.properties.protocol.properties.claim_subject_prefix.const, PROTOCOL_V1.claim_subject_prefix);
   assert.equal(s.properties.kyc_policy.properties.required.const, false);
+  assert.deepEqual(s.$defs.gasRole.properties.mode.enum, [...GAS_MODES]);
+  assert.deepEqual(s.properties.gas_policy.properties.vault.properties.batch_cadence.enum, [...BATCH_CADENCES]);
+  assert.deepEqual(s.properties.gas_policy.properties.roles.required, [...ROLE_NAMES]);
+});
+
+test("gas policy: academics and think tanks sponsored by default, the public pays; a think-tank invitation can be switched", () => {
+  const m = example();
+  assert.deepEqual(Object.fromEntries(Object.entries(m.gas_policy.roles).map(([k, v]) => [k, v.mode])), { academic: "sponsored", think_tank: "sponsored", public: "self_paid" });
+  assert.equal(m.gas_policy.vault.address, null, "the vault is a placeholder: nothing deployed");
+  assert.equal(gasModeFor(m, "academic"), "sponsored");
+  assert.equal(gasModeFor(m, "think_tank"), "sponsored");
+  assert.equal(gasModeFor(m, "think_tank", "self_paid"), "self_paid", "the coordinator's per-invitation switch");
+  assert.equal(gasModeFor(m, "academic", "self_paid"), "sponsored", "no pay-yourself option for academics in v1");
+  assert.equal(gasModeFor(m, "public"), "self_paid");
+  const tanksPay = example();
+  tanksPay.gas_policy.roles.think_tank.mode = "self_paid";
+  assert.deepEqual(errorsOf(tanksPay), [], "the panel-wide switch for think tanks");
+  assert.equal(gasModeFor(tanksPay, "think_tank"), "self_paid");
+
+  for (const [mutate, err] of [
+    [(x) => (x.gas_policy.roles.public.mode = "sponsored"), /public always pays/],
+    [(x) => (x.gas_policy.roles.academic.mode = "self_paid"), /academics are gasless in v1/],
+    [(x) => (x.gas_policy.roles.think_tank.mode = "free"), /think_tank\.mode must be one of/],
+    [(x) => delete x.gas_policy.roles.public, /exactly academic, think_tank, public/],
+    [(x) => delete x.gas_policy, /gas_policy is required/],
+    [(x) => (x.gas_policy.vault.address = "0x123"), /vault\.address must be a 0x address/],
+    [(x) => (x.gas_policy.vault.batch_cadence = "yearly"), /batch_cadence/],
+    [(x) => Object.assign(x.config, { chain_id: 11155111 }) && Object.assign(x.gas_policy.vault, { chain_id: 1 }), /must equal config\.chain_id/],
+    [(x) => (x.policies.submission.mode = "direct"), /leaves no way to sponsor/],
+    [(x) => (x.policies.submission.mode = "relayer"), /needs relayer_url/],
+  ]) {
+    const x = example();
+    mutate(x);
+    assert.match(errorsOf(x).join("\n"), err, String(err));
+  }
 });
 
 test("no 300 cap: seats up to 511 per lane are valid, 512 is refused (that needs a circuit change)", () => {
@@ -136,4 +171,11 @@ test("invitation codes: 128-bit codes; the relay file holds only SHA-256, panel 
   }
   assert.throws(() => makeInvites({ panelId: "../x", role: "academic", count: 1 }), /invalid panel id/);
   assert.throws(() => makeInvites({ panelId: "ai-2026-q4", role: "admin", count: 1 }), /role must be/);
+
+  // The team's switch: these think-tank invitations pay their own gas. Only the switch is added.
+  const paid = makeInvites({ panelId: "ai-2026-q4", role: "think_tank", count: 2, gas: "self_paid" });
+  for (const inv of paid.file.invitations) assert.deepEqual(Object.keys(inv).sort(), ["code_sha256", "gas", "panel_id", "role"]);
+  assert.equal(paid.file.invitations[0].gas, "self_paid");
+  assert.throws(() => makeInvites({ panelId: "ai-2026-q4", role: "academic", count: 1, gas: "self_paid" }), /think_tank invitations only/);
+  assert.throws(() => makeInvites({ panelId: "ai-2026-q4", role: "public", count: 1, gas: "self_paid" }), /think_tank invitations only/);
 });

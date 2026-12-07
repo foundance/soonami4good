@@ -5,7 +5,7 @@
   "description": "One versioned manifest per panel and election round. Structure only: panels/panel-manifest.mjs is the enforcing validator and also checks cross-field rules (lane and seat-list consistency, frozen-panel requirements, selection placeholder rules, date order). Field meanings: panels/README.md.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["manifest_version", "panel_id", "revision", "status", "title", "topic", "election_epoch", "protocol", "config", "answer_format", "questions", "lanes", "seat_lists", "invited_roles", "selection", "enrolment", "policies", "kyc_policy", "results"],
+  "required": ["manifest_version", "panel_id", "revision", "status", "title", "topic", "election_epoch", "protocol", "config", "answer_format", "questions", "lanes", "seat_lists", "invited_roles", "selection", "enrolment", "policies", "gas_policy", "kyc_policy", "results"],
   "$defs": {
     "nullableString": { "type": ["string", "null"] },
     "isoDateTime": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$" },
@@ -41,6 +41,11 @@
         "mail_domain": { "$ref": "#/$defs/hostName" },
         "orcid": { "$ref": "#/$defs/orcid" }
       }
+    },
+    "gasRole": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": { "mode": { "enum": ["sponsored", "self_paid"] }, "note": { "type": "string" } }
     },
     "selectionEntry": {
       "allOf": [{ "$ref": "#/$defs/noPrivateFields" }],
@@ -243,6 +248,36 @@
             "note": { "type": "string" }
           }
         }
+      }
+    },
+    "gas_policy": {
+      "description": "Who pays a ballot's gas. Defaults: academics and think tanks sponsored by the DAO vault (batched), the public self-paid. v1: academics must be sponsored and the public self-paid; think tanks may be switched per panel here or per invitation (make-invites.mjs --gas self_paid).",
+      "type": "object",
+      "required": ["roles", "vault"],
+      "properties": {
+        "roles": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["academic", "think_tank", "public"],
+          "properties": {
+            "academic": { "$ref": "#/$defs/gasRole" },
+            "think_tank": { "$ref": "#/$defs/gasRole" },
+            "public": { "$ref": "#/$defs/gasRole" }
+          }
+        },
+        "vault": {
+          "description": "The DAO vault that pays sponsored casts. Placeholder (null address and chain) until it exists.",
+          "type": "object",
+          "required": ["kind", "address", "chain_id", "batch_cadence"],
+          "properties": {
+            "kind": { "enum": ["safe"] },
+            "address": { "$ref": "#/$defs/address" },
+            "chain_id": { "type": ["integer", "null"], "minimum": 1 },
+            "batch_cadence": { "enum": ["hourly", "daily", "weekly", "manual"] },
+            "note": { "type": "string" }
+          }
+        },
+        "note": { "type": "string" }
       }
     },
     "kyc_policy": {

@@ -117,11 +117,39 @@ coordinator) is still an owner decision.
 * `every_ballot`: every stakeholder ballot publishes its disclosure, so **stakeholder ballots cannot be
   anonymous**. The app then disables the anonymity switch in the stakeholder lane.
 
-**Submission** (`policies.submission`): `mode` is `download_bundle` (v1: the sealed bundle is downloaded; the
-app does not submit), `relayer` or `direct`; `relayer_url`; `delay` (`min_hours`, `max_hours`, `batch`). This
-is the hook for submitting ballots without leaking who sent them and when: through a submission relayer or a
-fresh account, delayed or batched, so the on-chain sender and time do not point to the voter or to the moment
-of sealing (doc 11, section 3, limit 2). No relayer is deployed and nothing is broadcast in this slice.
+**Submission** (`policies.submission`): `mode` is `download_bundle` (the sealed bundle is only downloaded;
+the demo manifest), `relayer` (sponsored ballots go to the cast queue at `relayer_url`, self-paid ones are sent
+from the voter's wallet; doc 14) or `direct` (every ballot self-paid; refused while a role is sponsored);
+`relayer_url`, which may be a separately operated host from `config.relay_url` (doc 14, section 6); `delay`
+(`min_hours`, `max_hours`, `batch`). The point is to submit ballots without leaking who sent them and when, so
+the on-chain sender and time do not point to the voter or to the moment of sealing (doc 11, section 3, limit 2).
+No relayer is deployed and nothing is broadcast.
+
+## Gas policy
+
+`gas_policy` says who pays a ballot's gas (doc 14, `zk-email/docs/14_GAS_POLICY_VAULT_AND_RESULTS.md`):
+
+```jsonc
+"gas_policy": {
+  "roles": {
+    "academic":   { "mode": "sponsored" },   // v1: always sponsored (no pay-yourself option)
+    "think_tank": { "mode": "sponsored" },   // default; "self_paid" switches every think tank of the panel
+    "public":     { "mode": "self_paid" }    // v1: the public always pays its own gas
+  },
+  "vault": { "kind": "safe", "address": null, "chain_id": null, "batch_cadence": "daily" }
+}
+```
+
+* **Sponsored**: the voter signs, the sealed ballot goes to the cast queue (`policies.submission.relayer_url`,
+  mode `relayer`), and the DAO vault (a Safe) submits queued ballots on its `batch_cadence` (`hourly`, `daily`,
+  `weekly` or `manual`) and pays the gas. Results for those ballots lag until the batch runs.
+* **Self-paid**: the voter's own wallet sends the ballot on-chain at once.
+* **The team's switch for one think tank**: `node panels/make-invites.mjs --panel <id> --role think_tank --gas
+  self_paid --count <n> --out-dir <private dir>` marks those invitations self-paid; the relay keeps the switch
+  with the invitation and the membership. Only think-tank invitations can be switched in v1.
+* The vault is a placeholder (`address` and `chain_id` null) until the owner creates and funds the Safe; its
+  `chain_id` must equal `config.chain_id`. A frozen panel with sponsored roles needs the vault address and chain
+  id, and `policies.submission.mode: "relayer"`; `"direct"` is refused while any role is sponsored.
 
 ## Subject prefix and reuse across panels
 

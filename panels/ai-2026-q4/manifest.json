@@ -135,6 +135,21 @@
       "note": "v1 only downloads the sealed bundle. Production should submit through a relayer or a fresh account, delayed or batched, so the chain does not see who sent a ballot and when."
     }
   },
+  "gas_policy": {
+    "roles": {
+      "academic": { "mode": "sponsored" },
+      "think_tank": { "mode": "sponsored" },
+      "public": { "mode": "self_paid" }
+    },
+    "vault": {
+      "kind": "safe",
+      "address": null,
+      "chain_id": null,
+      "batch_cadence": "daily",
+      "note": "Placeholder. The DAO vault (a Safe) that pays sponsored casts has not been created; nothing is deployed or funded."
+    },
+    "note": "Defaults: invited academics and think tanks are gasless. The voter signs, the relay queues the cast, and the DAO vault submits it on its batch cadence, so their results lag until then. The public always pays its own gas. The coordinator can switch one think-tank invitation to self-paid (panels/make-invites.mjs --gas self_paid) or every think tank of the panel (roles.think_tank.mode)."
+  },
   "kyc_policy": { "required": false, "provider": null },
   "results": { "reveal_at": null, "sample_data": true }
 }

@@ -23,11 +23,15 @@ export const ROLE_NAMES = Object.freeze(["academic", "think_tank", "public"]);
 export const WEIGHT_KEYS = Object.freeze(["none", "sl", "mod", "con", "str"]);
 export const DISCLOSURE_MODES = Object.freeze(["named_ballots_only", "every_ballot"]);
 export const SUBMISSION_MODES = Object.freeze(["download_bundle", "relayer", "direct"]);
+/** Who pays a ballot's gas: the DAO vault ("sponsored", batched) or the voter ("self_paid"). */
+export const GAS_MODES = Object.freeze(["sponsored", "self_paid"]);
+export const VAULT_KINDS = Object.freeze(["safe"]);
+export const BATCH_CADENCES = Object.freeze(["hourly", "daily", "weekly", "manual"]);
 
 const TOP_LEVEL_KEYS = [
   "$schema", "manifest_version", "panel_id", "revision", "status", "title", "topic", "description", "intro",
   "election_epoch", "protocol", "config", "answer_format", "questions", "lanes", "seat_lists", "invited_roles",
-  "selection", "enrolment", "policies", "kyc_policy", "results",
+  "selection", "enrolment", "policies", "gas_policy", "kyc_policy", "results",
 ];
 const PANEL_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const QUESTION_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -274,12 +278,44 @@ export function validatePanelManifest(m) {
     if (!isObj(p.stakeholder_disclosure) || !DISCLOSURE_MODES.includes(p.stakeholder_disclosure.mode)) errors.push(`policies.stakeholder_disclosure.mode must be one of ${DISCLOSURE_MODES.join(", ")}`);
     if (!isObj(p.submission) || !SUBMISSION_MODES.includes(p.submission.mode)) errors.push(`policies.submission.mode must be one of ${SUBMISSION_MODES.join(", ")}`);
     else {
-      if (p.submission.mode !== "download_bundle") warnings.push(`policies.submission.mode "${p.submission.mode}" is not implemented by the v1 app (bundles are downloaded)`);
       if (p.submission.relayer_url !== null && !isUrlOrPath(p.submission.relayer_url, { allowRelative: false })) errors.push("policies.submission.relayer_url must be an https URL or null");
+      if (p.submission.mode === "relayer" && p.submission.relayer_url === null) errors.push('policies.submission.mode "relayer" needs relayer_url (the cast queue that takes sponsored ballots)');
+      if (p.submission.mode === "download_bundle" && m.status !== "demo") warnings.push('policies.submission.mode "download_bundle": sealed ballots are only downloaded, never submitted');
       const d = p.submission.delay;
       if (!isObj(d) || !(d.min_hours === null || (isInt(d.min_hours) && d.min_hours >= 0)) || !(d.max_hours === null || (isInt(d.max_hours) && d.max_hours >= 0)) || typeof d.batch !== "boolean") {
         errors.push("policies.submission.delay must be { min_hours: int|null, max_hours: int|null, batch: boolean }");
       } else if (d.min_hours !== null && d.max_hours !== null && d.min_hours > d.max_hours) errors.push("policies.submission.delay.min_hours exceeds max_hours");
+    }
+  }
+
+  // Gas policy: who pays a ballot's gas, and the DAO vault that pays sponsored ballots in batches.
+  const g = m.gas_policy;
+  if (!isObj(g)) errors.push("gas_policy is required (who pays the gas of each invited role, and the DAO vault)");
+  else {
+    if (!isObj(g.roles) || Object.keys(g.roles).sort().join() !== [...ROLE_NAMES].sort().join()) errors.push(`gas_policy.roles must define exactly ${ROLE_NAMES.join(", ")}`);
+    else {
+      for (const [role, r] of Object.entries(g.roles)) {
+        if (!isObj(r) || !GAS_MODES.includes(r.mode)) errors.push(`gas_policy.roles.${role}.mode must be one of ${GAS_MODES.join(", ")}`);
+      }
+      if (isObj(g.roles.public) && g.roles.public.mode !== "self_paid") errors.push("gas_policy.roles.public.mode must be self_paid: the public always pays its own gas in v1");
+      if (isObj(g.roles.academic) && g.roles.academic.mode !== "sponsored") errors.push("gas_policy.roles.academic.mode must be sponsored: invited academics are gasless in v1 (no pay-yourself option)");
+    }
+    const v = g.vault;
+    if (!isObj(v)) errors.push("gas_policy.vault is required (use null address and chain_id until the vault exists)");
+    else {
+      if (!VAULT_KINDS.includes(v.kind)) errors.push(`gas_policy.vault.kind must be one of ${VAULT_KINDS.join(", ")}`);
+      if (v.address !== null && !ADDRESS_RE.test(String(v.address))) errors.push("gas_policy.vault.address must be a 0x address or null");
+      if (v.chain_id !== null && !(isInt(v.chain_id) && v.chain_id > 0)) errors.push("gas_policy.vault.chain_id must be a positive integer or null");
+      if (isObj(c) && c.chain_id !== null && v.chain_id !== null && c.chain_id !== v.chain_id) errors.push("gas_policy.vault.chain_id must equal config.chain_id");
+      if (!BATCH_CADENCES.includes(v.batch_cadence)) errors.push(`gas_policy.vault.batch_cadence must be one of ${BATCH_CADENCES.join(", ")}`);
+    }
+    const sponsoredRoles = isObj(g.roles) ? Object.entries(g.roles).filter(([, r]) => isObj(r) && r.mode === "sponsored").map(([k]) => k) : [];
+    if (isObj(p) && isObj(p.submission)) {
+      if (p.submission.mode === "direct" && sponsoredRoles.length) errors.push(`policies.submission.mode "direct" leaves no way to sponsor ${sponsoredRoles.join(", ")}: use "relayer"`);
+      if (m.status === "frozen" && sponsoredRoles.length) {
+        if (p.submission.mode !== "relayer") errors.push('a frozen panel with sponsored roles needs policies.submission.mode "relayer"');
+        if (isObj(v) && (v.address === null || v.chain_id === null)) errors.push("a frozen panel with sponsored roles needs gas_policy.vault.address and chain_id");
+      }
     }
   }
 
@@ -319,6 +355,18 @@ export function lanesWithSeats(m) {
 export function proverArtifactsConfigured(m) {
   const a = m.config.artifacts;
   return Boolean(a.wasm_url && a.zkey_url && a.vkey_url && a.snarkjs_url);
+}
+
+/**
+ * Who pays the gas of a member's ballot: "sponsored" (the DAO vault, in batches) or "self_paid". The relay
+ * membership's `gas` is "self_paid" when the coordinator switched that invitation (think tanks only in v1),
+ * otherwise "role_default", which means the manifest's gas_policy.roles decides. The public always pays.
+ */
+export function gasModeFor(m, role, invitationGas = "role_default") {
+  if (role === "public") return "self_paid";
+  if (role === "think_tank" && invitationGas === "self_paid") return "self_paid";
+  const mode = m.gas_policy && m.gas_policy.roles && m.gas_policy.roles[role] && m.gas_policy.roles[role].mode;
+  return GAS_MODES.includes(mode) ? mode : "self_paid";
 }
 
 /** Path of a panel's manifest relative to the app, for ?panel=<panel_id>. Throws on a malformed id. */
