@@ -392,4 +392,32 @@ contract PanelRegistryUnitTest {
         require(!registry.isCohortSeatClaimed(0, 42), "sci 42 unclaimed");
         require(!registry.isCohortSeatClaimed(1, 42), "stk 42 unclaimed");
     }
+
+    // ---------------------------------------------------------------- calldata built outside Solidity
+
+    /// The app (self-paid casts) and the vault submitter (sponsored batches) encode claimAndCastBallot in
+    /// JavaScript (zk-email/client/src/cast-submission.js). Pins their selectors and, for fixed arguments,
+    /// SHA-256 of the exact bytes abi.encodeCall produces; zk-email/tests/cast_submission_test.js pins the
+    /// same values for the JavaScript encoder.
+    function test_SelectorsAndCalldataUsedByTheAppAndTheVault() public view {
+        require(registry.claimAndCastBallot.selector == bytes4(0xe8824778), "claimAndCastBallot selector");
+        require(registry.nullifierToBallotHash.selector == bytes4(0x77bb20b7), "nullifierToBallotHash selector (public getter)");
+
+        uint256[2] memory pa = [uint256(1), uint256(2)];
+        uint256[2][2] memory pb = [[uint256(3), uint256(4)], [uint256(5), uint256(6)]];
+        uint256[2] memory pc = [uint256(7), uint256(8)];
+        uint256[12] memory inputs;
+        for (uint256 i = 0; i < 12; i++) inputs[i] = 11 + i;
+        bytes memory pubkey = new bytes(65);
+        pubkey[0] = 0x04;
+        for (uint256 i = 1; i < 65; i++) pubkey[i] = 0xaa;
+        bytes memory data = abi.encodeCall(
+            PanelRegistry.claimAndCastBallot,
+            (pa, pb, pc, inputs, pubkey, bytes32(uint256(0xbb) * (type(uint256).max / 0xff)), bytes32(uint256(0xcc) * (type(uint256).max / 0xff)), bytes32(uint256(0xdd) * (type(uint256).max / 0xff)))
+        );
+        require(data.length == 900, "4 + 24 head words + length + 3 words of key");
+        require(sha256(data) == 0x729d4e2dbc965a76ad0c93c674bed7271945b37dcfc1ac15475104704d981432, "calldata bytes");
+        bytes memory read = abi.encodeWithSelector(registry.nullifierToBallotHash.selector, uint256(0x1212121212121212121212121212121212121212121212121212121212121212));
+        require(sha256(read) == 0xf29c93bda0c935e2d1ea58d79b12ff3c9619df79813d95728e688353108c6129, "nullifierToBallotHash calldata");
+    }
 }

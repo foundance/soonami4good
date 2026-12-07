@@ -4,7 +4,9 @@
 // Run: node tests/relay_account_test.js   (part of `npm test`)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { b64urlDecode, b64urlEncode, RelayAccount, RelayError, utf8 } from "../client/src/relay-account.js";
+import {
+  b64urlDecode, b64urlEncode, GOOGLE_PENDING_KEY, OAUTH_RETURN_PARAMS, RelayAccount, RelayError, saveGooglePending, takeGoogleReturn, utf8,
+} from "../client/src/relay-account.js";
 
 const FORBIDDEN = /seat|nullifier|commitment|secret|ballot|lane|coi|challenge_id|email/i;
 
@@ -114,4 +116,86 @@ test("a 401 clears the in-memory session", async () => {
   assert.equal(acct.authenticated, false);
   assert.equal(acct.profile, null);
   assert.throws(() => new RelayAccount(null), /no relay URL/);
+});
+
+// ---- Google sign-in (recoverable profile) --------------------------------------------------------------------
+
+function memoryStorage() {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), size: () => m.size };
+}
+
+function fakeGoogleRelay() {
+  const calls = [];
+  const json = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
+  const fetch = async (url, init) => {
+    const u = new URL(url);
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ path: u.pathname, method: init.method, auth: init.headers.Authorization || null, body, credentials: init.credentials });
+    switch (`${init.method} ${u.pathname}`) {
+      case "GET /api/v1/auth/methods":
+        return json(200, { passkey: true, google: true });
+      case "POST /api/v1/auth/google/start":
+        return json(200, { ceremony_id: "e".repeat(32), authorization_url: `https://accounts.google.com/o/oauth2/v2/auth?client_id=x.apps.googleusercontent.com&scope=openid&state=st-123&nonce=n` });
+      case "POST /api/v1/auth/google/verify":
+        return body.state === "st-123" && body.code === "4/abc"
+          ? json(200, { session_token: "tok-g", expires_in: 900, profile: { profile_id: "pg", sign_in_methods: { passkeys: 0, google: true }, memberships: [] }, google: { created: true } })
+          : json(401, { error: "Google sign-in failed" });
+      case "DELETE /api/v1/profile/google":
+        return json(409, { error: "Google is this profile's only sign-in method: add a passkey first" });
+      default:
+        return json(404, { error: "not found" });
+    }
+  };
+  return { fetch, calls };
+}
+
+test("Google sign-in: the relay builds the URL, the app keeps only the ceremony and state, no token unless linking", async () => {
+  const relay = fakeGoogleRelay();
+  const acct = new RelayAccount("https://relay.example.org", { fetch: relay.fetch, credentials: fakeAuthenticator() });
+  assert.deepEqual(await acct.methods(), { passkey: true, google: true });
+  const started = await acct.startGoogle({ redirectUri: "https://vote.example/app/" });
+  assert.equal(started.state, "st-123", "the state is read from the authorization URL");
+  assert.deepEqual(relay.calls.at(-1).body, { redirect_uri: "https://vote.example/app/" });
+  assert.equal(relay.calls.at(-1).auth, null);
+  await assert.rejects(() => acct.startGoogle({ redirectUri: "https://vote.example/app/", link: true }), /sign in first/);
+
+  const { profile, created } = await acct.completeGoogle({ ceremonyId: started.ceremony_id, state: started.state, code: "4/abc" });
+  assert.equal(created, true);
+  assert.equal(profile.sign_in_methods.google, true);
+  assert.equal(acct.authenticated, true);
+  await acct.startGoogle({ redirectUri: "https://vote.example/app/", link: true });
+  assert.equal(relay.calls.at(-1).auth, "Bearer tok-g", "linking sends the session");
+  assert.deepEqual(relay.calls.at(-1).body, { redirect_uri: "https://vote.example/app/", link: true });
+  await assert.rejects(() => acct.unlinkGoogle(), (e) => e.status === 409 && /add a passkey first/.test(e.message));
+  await assert.rejects(() => acct.completeGoogle({ ceremonyId: "e".repeat(32), state: "wrong", code: "4/abc" }), (e) => e.status === 401);
+  for (const c of relay.calls) {
+    assert.equal(c.credentials, "omit");
+    const keys = JSON.stringify(c.body || {}).match(/"([^"]+)":/g) || [];
+    for (const k of keys) assert.doesNotMatch(k, FORBIDDEN, `request ${c.path} has field ${k}`);
+  }
+});
+
+test("the Google return trip: single use, bound to this tab's state, expires, and reports a cancel", () => {
+  const store = memoryStorage();
+  const params = (q) => new URLSearchParams(q);
+  assert.equal(takeGoogleReturn(store, params("panel=ai-2026-q4")), null, "no OAuth result in the URL");
+
+  saveGooglePending(store, { ceremonyId: "c1", state: "st-1", panelId: "ai-2026-q4", view: "step1", now: 1000 });
+  const ok = takeGoogleReturn(store, params("code=4/x&state=st-1&scope=openid&authuser=0"), 2000);
+  assert.deepEqual(ok, { ok: true, ceremonyId: "c1", state: "st-1", code: "4/x", panelId: "ai-2026-q4", view: "step1", link: false, invite: null });
+  assert.equal(store.getItem(GOOGLE_PENDING_KEY), null, "single use");
+  assert.deepEqual(takeGoogleReturn(store, params("code=4/x&state=st-1"), 2000), { ok: false, reason: "no_pending" }, "a replayed URL finds nothing");
+
+  saveGooglePending(store, { ceremonyId: "c5", state: "st-5", panelId: "p", invite: "svi1-abc", now: 1000 });
+  assert.equal(takeGoogleReturn(store, params("code=4/x&state=st-5"), 2000).invite, "svi1-abc", "an invitation code survives the redirect");
+  assert.equal(store.size(), 0, "and leaves storage with the record");
+  saveGooglePending(store, { ceremonyId: "c2", state: "st-2", panelId: "p", link: true, now: 1000 });
+  assert.equal(takeGoogleReturn(store, params("code=4/x&state=st-OTHER"), 2000).reason, "state_mismatch");
+  saveGooglePending(store, { ceremonyId: "c3", state: "st-3", panelId: "p", now: 1000 });
+  assert.equal(takeGoogleReturn(store, params("code=4/x&state=st-3"), 1000 + 11 * 60 * 1000).reason, "expired");
+  saveGooglePending(store, { ceremonyId: "c4", state: "st-4", panelId: "p", now: 1000 });
+  const cancelled = takeGoogleReturn(store, params("error=access_denied&state=st-4"), 2000);
+  assert.deepEqual([cancelled.ok, cancelled.reason, cancelled.panelId], [false, "cancelled", "p"]);
+  for (const k of ["code", "state", "scope", "authuser", "prompt", "hd", "error", "iss"]) assert.ok(OAUTH_RETURN_PARAMS.includes(k), k);
 });
