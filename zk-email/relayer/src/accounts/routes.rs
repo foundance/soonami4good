@@ -10,9 +10,11 @@
 //! * Sign-in failures (unknown credential, signature, counter, user handle) share one message.
 
 use super::config::{valid_panel_id, validate_display_name, MAX_ROLE_WEIGHT};
+use super::google::{authorization_url, new_verifier_and_nonce, now_unix_secs, pkce_challenge, subject_hash, validate_claims, CodeExchange, GoogleError};
+use super::kyc::{self, KycDecision};
 use super::sessions::{random_bytes, CeremonyKind};
-use super::store::{MembershipView, PledgeOutcome, RedeemOutcome, Store, StoreError};
-use super::webauthn::{b64url_decode, b64url_encode, check_sign_count, ct_eq, verify_assertion, verify_registration};
+use super::store::{LinkOutcome, MembershipView, PledgeOutcome, RedeemOutcome, Store, StoreError, UnlinkOutcome};
+use super::webauthn::{b64url_decode, b64url_encode, check_sign_count, ct_eq, verify_assertion, verify_registration, NewCredential, RelyingParty};
 use super::{config::RoleWeights, AccountsState, MAX_JSON_BODY};
 use actix_web::error::{InternalError, JsonPayloadError};
 use actix_web::http::{header, StatusCode};
@@ -23,7 +25,7 @@ use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt;
-use tracing::error;
+use tracing::{error, warn};
 
 /// WebAuthn `timeout` hint sent to the browser (the ceremony itself lives `CEREMONY_TTL_MS`).
 pub const WEBAUTHN_TIMEOUT_MS: u64 = 120_000;
@@ -33,6 +35,10 @@ pub const MAX_INVITE_CODE_LEN: usize = 128;
 const DEFAULT_DISPLAY_NAME: &str = "Scientific Vote member";
 const SIGN_IN_FAILED: &str = "passkey sign-in failed";
 const UNKNOWN_CEREMONY: &str = "unknown or expired ceremony";
+const GOOGLE_FAILED: &str = "Google sign-in failed";
+const GOOGLE_OFF: &str = "Google sign-in is not configured on this relay";
+/// Longest authorization code accepted from the browser.
+pub const MAX_AUTH_CODE_LEN: usize = 2048;
 
 // ---------------------------------------------------------------------------------------
 // Errors
@@ -59,6 +65,10 @@ impl ApiError {
 
     fn sign_in_failed() -> Self {
         Self::new(StatusCode::UNAUTHORIZED, SIGN_IN_FAILED)
+    }
+
+    fn google_failed() -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, GOOGLE_FAILED)
     }
 
     fn not_found(message: &'static str) -> Self {
@@ -113,10 +123,15 @@ pub fn json_config() -> web::JsonConfig {
 
 /// /api/v1/auth
 pub fn auth_routes(cfg: &mut web::ServiceConfig) {
-    cfg.route("/passkey/register/options", web::post().to(register_options))
+    cfg.route("/methods", web::get().to(methods))
+        .route("/google/start", web::post().to(google_start))
+        .route("/google/verify", web::post().to(google_verify))
+        .route("/passkey/register/options", web::post().to(register_options))
         .route("/passkey/register/verify", web::post().to(register_verify))
         .route("/passkey/login/options", web::post().to(login_options))
         .route("/passkey/login/verify", web::post().to(login_verify))
+        .route("/passkey/add/options", web::post().to(add_passkey_options))
+        .route("/passkey/add/verify", web::post().to(add_passkey_verify))
         .route("/logout", web::post().to(logout));
 }
 
@@ -128,7 +143,8 @@ pub fn profile_routes(cfg: &mut web::ServiceConfig) {
             .route(web::put().to(put_profile))
             .route(web::delete().to(delete_profile)),
     )
-    .route("/invitations", web::post().to(redeem_invitation));
+    .route("/invitations", web::post().to(redeem_invitation))
+    .route("/google", web::delete().to(unlink_google));
 }
 
 /// /api/v1/pledges
@@ -191,14 +207,66 @@ fn check_panel_id(panel_id: &str) -> Result<(), ApiError> {
 
 /// Answers a successful registration or sign-in: a new session and the profile.
 async fn signed_in(state: &web::Data<AccountsState>, profile_id: String) -> Result<HttpResponse, ApiError> {
+    session_response(state, profile_id, None).await
+}
+
+/// `google_created`: for a Google sign-in, whether the profile was created by it.
+async fn session_response(state: &web::Data<AccountsState>, profile_id: String, google_created: Option<bool>) -> Result<HttpResponse, ApiError> {
     let id = profile_id.clone();
     let profile = with_store(state, move |s, w| s.profile(&id, w)).await?.ok_or_else(ApiError::sign_in_failed)?;
     let token = state.sessions.create(&profile_id).ok_or_else(ApiError::busy)?;
-    Ok(HttpResponse::Ok().json(json!({
+    let mut body = json!({
         "session_token": token,
         "expires_in": state.sessions.idle_secs(),
         "profile": profile,
-    })))
+    });
+    if let Some(created) = google_created {
+        body["google"] = json!({ "created": created });
+    }
+    Ok(HttpResponse::Ok().json(body))
+}
+
+async fn current_profile(state: &web::Data<AccountsState>, profile_id: String) -> Result<HttpResponse, ApiError> {
+    let profile = with_store(state, move |s, w| s.profile(&profile_id, w)).await?.ok_or_else(ApiError::unauthorized)?;
+    Ok(HttpResponse::Ok().json(profile))
+}
+
+/// The checks every new passkey passes (registration or a further passkey): type, id, encodings and
+/// the WebAuthn attestation against the ceremony's challenge.
+fn check_new_credential(rp: &RelyingParty, challenge: &[u8], credential: AttestationCredential) -> Result<NewCredential, ApiError> {
+    if credential.kind != "public-key" {
+        return Err(ApiError::bad_request("credential type must be public-key"));
+    }
+    let raw_id = decode_field(&credential.raw_id, "malformed rawId")?;
+    if decode_field(&credential.id, "malformed credential id")? != raw_id {
+        return Err(ApiError::bad_request("credential id does not match rawId"));
+    }
+    let client_data_json = decode_field(&credential.response.client_data_json, "malformed clientDataJSON")?;
+    let attestation_object = decode_field(&credential.response.attestation_object, "malformed attestationObject")?;
+    verify_registration(rp, challenge, &client_data_json, &attestation_object, &raw_id)
+        .map_err(|e| ApiError::bad_request(format!("passkey registration failed: {e}")))
+}
+
+fn creation_options(rp: &RelyingParty, challenge: &[u8], user_handle: &[u8], display_name: Option<&str>, exclude: &[Vec<u8>]) -> serde_json::Value {
+    let label = hex::encode(random_bytes::<4>());
+    json!({
+        "challenge": b64url_encode(challenge),
+        "rp": { "id": rp.id, "name": rp.name },
+        "user": {
+            "id": b64url_encode(user_handle),
+            "name": format!("{DEFAULT_DISPLAY_NAME} {label}"),
+            "displayName": display_name.unwrap_or(DEFAULT_DISPLAY_NAME),
+        },
+        "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
+        "timeout": WEBAUTHN_TIMEOUT_MS,
+        "attestation": "none",
+        "authenticatorSelection": {
+            "residentKey": "required",
+            "requireResidentKey": true,
+            "userVerification": rp.user_verification(),
+        },
+        "excludeCredentials": exclude.iter().map(|id| json!({ "type": "public-key", "id": b64url_encode(id) })).collect::<Vec<_>>(),
+    })
 }
 
 // ---------------------------------------------------------------------------------------
@@ -321,32 +389,13 @@ async fn register_options(state: web::Data<AccountsState>, body: web::Json<Regis
         Some(raw) => validate_display_name(&raw).map_err(ApiError::bad_request)?,
     };
     let user_handle = random_bytes::<32>();
-    let label = hex::encode(random_bytes::<4>());
     let (ceremony_id, challenge) = state
         .ceremonies
         .begin(CeremonyKind::Register { user_handle, display_name: display_name.clone() })
         .ok_or_else(ApiError::busy)?;
-    let rp = &state.rp;
     Ok(HttpResponse::Ok().json(json!({
         "ceremony_id": ceremony_id,
-        "public_key": {
-            "challenge": b64url_encode(&challenge),
-            "rp": { "id": rp.id, "name": rp.name },
-            "user": {
-                "id": b64url_encode(&user_handle),
-                "name": format!("{DEFAULT_DISPLAY_NAME} {label}"),
-                "displayName": display_name.as_deref().unwrap_or(DEFAULT_DISPLAY_NAME),
-            },
-            "pubKeyCredParams": [{ "type": "public-key", "alg": -7 }],
-            "timeout": WEBAUTHN_TIMEOUT_MS,
-            "attestation": "none",
-            "authenticatorSelection": {
-                "residentKey": "required",
-                "requireResidentKey": true,
-                "userVerification": rp.user_verification(),
-            },
-            "excludeCredentials": [],
-        }
+        "public_key": creation_options(&state.rp, &challenge, &user_handle, display_name.as_deref(), &[]),
     })))
 }
 
@@ -357,17 +406,7 @@ async fn register_verify(state: web::Data<AccountsState>, body: web::Json<Regist
     let CeremonyKind::Register { user_handle, display_name } = ceremony.kind else {
         return Err(ApiError::bad_request(UNKNOWN_CEREMONY));
     };
-    if credential.kind != "public-key" {
-        return Err(ApiError::bad_request("credential type must be public-key"));
-    }
-    let raw_id = decode_field(&credential.raw_id, "malformed rawId")?;
-    if decode_field(&credential.id, "malformed credential id")? != raw_id {
-        return Err(ApiError::bad_request("credential id does not match rawId"));
-    }
-    let client_data_json = decode_field(&credential.response.client_data_json, "malformed clientDataJSON")?;
-    let attestation_object = decode_field(&credential.response.attestation_object, "malformed attestationObject")?;
-    let new = verify_registration(&state.rp, &ceremony.challenge, &client_data_json, &attestation_object, &raw_id)
-        .map_err(|e| ApiError::bad_request(format!("passkey registration failed: {e}")))?;
+    let new = check_new_credential(&state.rp, &ceremony.challenge, credential)?;
 
     let created = with_store(&state, move |s, _| {
         s.create_profile(&user_handle, display_name.as_deref(), &new.credential_id, &new.public_key, new.sign_count)
@@ -431,6 +470,133 @@ async fn login_verify(state: web::Data<AccountsState>, body: web::Json<LoginVeri
         return Err(ApiError::sign_in_failed());
     }
     signed_in(&state, stored.profile_id).await
+}
+
+/// POST /api/v1/auth/passkey/add/options (signed in): a creation ceremony for a further passkey on
+/// this profile, for example on a new device after signing in with Google. Same user handle, so an
+/// authenticator files it under the same account; the profile's passkeys are excluded.
+async fn add_passkey_options(state: web::Data<AccountsState>, req: HttpRequest, _body: web::Json<EmptyRequest>) -> Result<HttpResponse, ApiError> {
+    let profile_id = session_profile(&state, &req)?;
+    let id = profile_id.clone();
+    let (user_handle, existing) = with_store(&state, move |s, _| s.passkey_info(&id)).await?.ok_or_else(ApiError::unauthorized)?;
+    let (ceremony_id, challenge) = state
+        .ceremonies
+        .begin(CeremonyKind::AddPasskey { profile_id })
+        .ok_or_else(ApiError::busy)?;
+    Ok(HttpResponse::Ok().json(json!({
+        "ceremony_id": ceremony_id,
+        "public_key": creation_options(&state.rp, &challenge, &user_handle, None, &existing),
+    })))
+}
+
+/// POST /api/v1/auth/passkey/add/verify (signed in, same profile as the ceremony)
+async fn add_passkey_verify(state: web::Data<AccountsState>, req: HttpRequest, body: web::Json<RegisterVerifyRequest>) -> Result<HttpResponse, ApiError> {
+    let profile_id = session_profile(&state, &req)?;
+    let RegisterVerifyRequest { ceremony_id, credential } = body.into_inner();
+    let ceremony = state.ceremonies.take(&ceremony_id).ok_or_else(|| ApiError::bad_request(UNKNOWN_CEREMONY))?;
+    let CeremonyKind::AddPasskey { profile_id: owner } = ceremony.kind else {
+        return Err(ApiError::bad_request(UNKNOWN_CEREMONY));
+    };
+    if !ct_eq(owner.as_bytes(), profile_id.as_bytes()) {
+        return Err(ApiError::bad_request(UNKNOWN_CEREMONY));
+    }
+    let new = check_new_credential(&state.rp, &ceremony.challenge, credential)?;
+    let id = profile_id.clone();
+    if !with_store(&state, move |s, _| s.add_passkey(&id, &new.credential_id, &new.public_key, new.sign_count)).await? {
+        return Err(ApiError::conflict("this passkey is already registered"));
+    }
+    current_profile(&state, profile_id).await
+}
+
+/// GET /api/v1/auth/methods: the sign-in methods this relay offers.
+async fn methods(state: web::Data<AccountsState>) -> HttpResponse {
+    HttpResponse::Ok().json(json!({ "passkey": true, "google": state.google.is_some() }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleStartRequest {
+    redirect_uri: String,
+    #[serde(default)]
+    link: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleVerifyRequest {
+    ceremony_id: String,
+    state: String,
+    code: String,
+}
+
+/// POST /api/v1/auth/google/start: a Google sign-in ceremony. Returns the ceremony id (the app keeps
+/// it in sessionStorage, never in a URL) and the authorization URL to open. `redirect_uri` must be one
+/// of GOOGLE_REDIRECT_URIS. With `"link": true` and a session, the Google account will be linked to
+/// the signed-in profile (recovery for a passkey profile) instead of signing in.
+async fn google_start(state: web::Data<AccountsState>, req: HttpRequest, body: web::Json<GoogleStartRequest>) -> Result<HttpResponse, ApiError> {
+    let google = state.google.as_ref().ok_or_else(|| ApiError::not_found(GOOGLE_OFF))?;
+    let GoogleStartRequest { redirect_uri, link } = body.into_inner();
+    if !google.config.redirect_uris.iter().any(|u| *u == redirect_uri) {
+        return Err(ApiError::bad_request("redirect_uri is not one of this relay's GOOGLE_REDIRECT_URIS"));
+    }
+    let link_profile_id = if link { Some(session_profile(&state, &req)?) } else { None };
+    let (code_verifier, nonce) = new_verifier_and_nonce();
+    let code_challenge = pkce_challenge(&code_verifier);
+    let (ceremony_id, raw_state) = state
+        .ceremonies
+        .begin(CeremonyKind::Google { nonce: nonce.clone(), code_verifier, redirect_uri: redirect_uri.clone(), link_profile_id })
+        .ok_or_else(ApiError::busy)?;
+    let url = authorization_url(&google.config, &redirect_uri, &b64url_encode(&raw_state), &nonce, &code_challenge);
+    Ok(HttpResponse::Ok().json(json!({ "ceremony_id": ceremony_id, "authorization_url": url })))
+}
+
+fn google_error(e: GoogleError) -> ApiError {
+    // The message is a fixed description; it carries no code, token, account or address.
+    warn!("{e}");
+    match e {
+        GoogleError::Unavailable(_) => ApiError::new(StatusCode::BAD_GATEWAY, "Google sign-in is unavailable; try again later"),
+        GoogleError::Rejected(_) => ApiError::google_failed(),
+    }
+}
+
+/// POST /api/v1/auth/google/verify: completes the ceremony with the `state` and `code` Google sent to
+/// the app. The relay exchanges the code (with the PKCE verifier and its client secret), checks the ID
+/// token, keeps only the keyed hash of the account number, and signs the member in: to the linked
+/// profile, to a new profile on a first sign-in, or (link ceremonies) links the account first.
+async fn google_verify(state: web::Data<AccountsState>, body: web::Json<GoogleVerifyRequest>) -> Result<HttpResponse, ApiError> {
+    let google = state.google.as_ref().ok_or_else(|| ApiError::not_found(GOOGLE_OFF))?;
+    let GoogleVerifyRequest { ceremony_id, state: oauth_state, code } = body.into_inner();
+    if code.is_empty() || code.len() > MAX_AUTH_CODE_LEN || !code.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err(ApiError::bad_request("malformed authorization code"));
+    }
+    let ceremony = state.ceremonies.take(&ceremony_id).ok_or_else(|| ApiError::bad_request(UNKNOWN_CEREMONY))?;
+    let CeremonyKind::Google { nonce, code_verifier, redirect_uri, link_profile_id } = ceremony.kind else {
+        return Err(ApiError::bad_request(UNKNOWN_CEREMONY));
+    };
+    if !ct_eq(oauth_state.as_bytes(), b64url_encode(&ceremony.challenge).as_bytes()) {
+        return Err(ApiError::google_failed());
+    }
+    let exchange = CodeExchange { code: &code, code_verifier: &code_verifier, redirect_uri: &redirect_uri };
+    let id_token = google.idp.exchange_code(exchange).await.map_err(google_error)?;
+    let claims = google.idp.verified_claims(&id_token).await.map_err(google_error)?;
+    let sub = validate_claims(&claims, &google.config.client_id, &nonce, now_unix_secs()).map_err(google_error)?;
+    let subject = subject_hash(&google.config.subject_key, &sub);
+    // Nothing else from Google is kept: not the token, not the claims, not the account number.
+    drop((id_token, claims, sub));
+
+    let (profile_id, created) = match link_profile_id {
+        None => with_store(&state, move |s, _| s.google_sign_in(&subject)).await?,
+        Some(profile_id) => {
+            let id = profile_id.clone();
+            match with_store(&state, move |s, _| s.link_google(&id, &subject)).await? {
+                LinkOutcome::Linked | LinkOutcome::AlreadyLinked => (profile_id, false),
+                LinkOutcome::LinkedElsewhere => return Err(ApiError::conflict("this Google account is already linked to another profile")),
+                LinkOutcome::ProfileHasAnother => return Err(ApiError::conflict("this profile is already linked to another Google account; unlink it first")),
+                LinkOutcome::ProfileGone => return Err(ApiError::unauthorized()),
+            }
+        }
+    };
+    session_response(&state, profile_id, Some(created)).await
 }
 
 /// POST /api/v1/auth/logout
@@ -501,6 +667,18 @@ async fn delete_profile(state: web::Data<AccountsState>, req: HttpRequest) -> Re
     Ok(HttpResponse::NoContent().finish())
 }
 
+/// DELETE /api/v1/profile/google: removes the Google link. Refused while Google is the profile's only
+/// sign-in method, so a profile is never left without a way back in.
+async fn unlink_google(state: web::Data<AccountsState>, req: HttpRequest) -> Result<HttpResponse, ApiError> {
+    let profile_id = session_profile(&state, &req)?;
+    let id = profile_id.clone();
+    match with_store(&state, move |s, _| s.unlink_google(&id)).await? {
+        UnlinkOutcome::Unlinked => current_profile(&state, profile_id).await,
+        UnlinkOutcome::NotLinked => Err(ApiError::not_found("no Google account is linked to this profile")),
+        UnlinkOutcome::LastMethod => Err(ApiError::conflict("Google is this profile's only sign-in method: add a passkey first")),
+    }
+}
+
 /// POST /api/v1/profile/invitations: redeems an invitation code (academic, think tank or public) for
 /// one panel. The relay knows only SHA-256 of each code, and does not record which code a profile
 /// redeemed.
@@ -548,6 +726,11 @@ async fn pledge(state: web::Data<AccountsState>, req: HttpRequest, path: web::Pa
     let units = body.into_inner().units;
     if units == 0 || units > MAX_ROLE_WEIGHT {
         return Err(ApiError::bad_request("units must be between 1 and 1000"));
+    }
+    // KYC hook (no-op in v1, see kyc.rs): a later KYC step decides here, on the account only, whether
+    // this profile may pledge. It never sees a seat, leaf or nullifier and changes none of them.
+    match kyc::pledge_gate(&profile_id, &panel_id) {
+        KycDecision::NotRequired => {}
     }
     match with_store(&state, move |s, w| s.pledge(&profile_id, &panel_id, units, w)).await? {
         PledgeOutcome::Pledged(view) => Ok(HttpResponse::Ok().json(view)),

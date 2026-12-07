@@ -13,9 +13,9 @@
 //! * Headers are forwarded verbatim. DKIM canonicalisation is done client-side by the
 //!   zk-email input generator; a lossy server-side canonicalisation would break the signature.
 //!
-//! Optional account module (src/accounts, enabled by RELAY_DB_PATH): passkey sign-in, profiles,
-//! invitations and pledge counters. It is separate from the challenge broker and never sees a
-//! challenge id, seat, commitment, nullifier or ballot.
+//! Optional account module (src/accounts, enabled by RELAY_DB_PATH): Google and passkey sign-in,
+//! profiles, invitations and pledge counters. It is separate from the challenge broker and never sees
+//! a challenge id, seat, commitment, nullifier or ballot.
 
 mod accounts;
 
@@ -444,8 +444,24 @@ fn accounts_from_env() -> AccountsSetup {
     for o in config.rp.origins.iter().filter(|o| !origins.contains(o)) {
         warn!("WEBAUTHN_ORIGINS entry {o} is missing from CORS_ALLOWED_ORIGINS: the app on that origin cannot sign in");
     }
+    if let Some(g) = &config.google {
+        for uri in &g.redirect_uris {
+            if !origins.iter().any(|o| uri.starts_with(&format!("{o}/")) || uri == o) {
+                warn!("GOOGLE_REDIRECT_URIS entry {uri} is not on an origin in CORS_ALLOWED_ORIGINS: the app there cannot finish a Google sign-in");
+            }
+        }
+        info!("Google sign-in enabled (scope openid; only a keyed hash of the account number is stored)");
+    } else {
+        info!("Google sign-in not offered (GOOGLE_CLIENT_ID unset)");
+    }
     info!("account module enabled (sessions idle timeout {}s)", config.session_idle_secs);
-    let state = accounts::AccountsState::from_config(store, &config, accounts::sessions::system_clock());
+    let state = match accounts::AccountsState::from_config(store, &config, accounts::sessions::system_clock()) {
+        Ok(s) => s,
+        Err(e) => {
+            error!("{e}");
+            std::process::exit(2);
+        }
+    };
     Some((web::Data::new(state), origins))
 }
 

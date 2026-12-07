@@ -1,17 +1,20 @@
-//! Account module: passkey (WebAuthn) sign-in, profiles, invitations and pledges.
+//! Account module: Google and passkey (WebAuthn) sign-in, profiles, invitations and pledges.
 //!
 //! Step 1 of the agreed app flow (sign in, vote, seal and cast, then results). Signing in creates an
 //! account session. It never says which seat or lane a member holds, and nothing here receives or
 //! stores the voter secret, a seat, an identity commitment, a nullifier, a challenge id or a ballot:
 //! request bodies are parsed with `deny_unknown_fields`, and the SQLite schema has no column for any
 //! of them (`store::tests::schema_has_no_linkable_columns`). Design and privacy limits:
-//! zk-email/docs/11_ACCOUNTS_PLEDGES_AND_PRIVACY.md.
+//! zk-email/docs/11_ACCOUNTS_PLEDGES_AND_PRIVACY.md. Google sign-in, the recoverable profile that
+//! follows a member to a new device: zk-email/docs/13_GOOGLE_SIGN_IN_AND_RECOVERY.md.
 //!
 //! The module is enabled only when `RELAY_DB_PATH` is set (`config::from_lookup`). The challenge
 //! broker, the worker push path and `WORKER_SECRET` handling in main.rs do not depend on it.
 
 pub mod cbor;
 pub mod config;
+pub mod google;
+pub mod kyc;
 pub mod routes;
 pub mod sessions;
 pub mod store;
@@ -24,6 +27,7 @@ use actix_cors::Cors;
 use actix_web::http::{header, Method};
 use actix_web::{middleware, web};
 use config::{AccountsConfig, RoleWeights};
+use google::{GoogleConfig, GoogleHttp, IdentityProvider};
 use sessions::{CeremonyStore, Clock, SessionStore};
 use store::Store;
 use webauthn::RelyingParty;
@@ -41,6 +45,14 @@ pub struct AccountsState {
     pub ceremonies: CeremonyStore,
     pub rp: RelyingParty,
     pub weights: RoleWeights,
+    /// Google sign-in, when GOOGLE_CLIENT_ID is configured.
+    pub google: Option<GoogleState>,
+}
+
+/// Google sign-in settings and the identity provider (Google over HTTPS; a stand-in in tests).
+pub struct GoogleState {
+    pub config: GoogleConfig,
+    pub idp: Box<dyn IdentityProvider>,
 }
 
 impl AccountsState {
@@ -58,11 +70,24 @@ impl AccountsState {
             ceremonies: CeremonyStore::new(clock),
             rp,
             weights,
+            google: None,
         }
     }
 
-    pub fn from_config(store: Store, config: &AccountsConfig, clock: Clock) -> Self {
-        Self::new(store, config.rp.clone(), config.weights, config.session_idle_secs, config.session_max_secs, clock)
+    pub fn with_google(mut self, config: GoogleConfig, idp: Box<dyn IdentityProvider>) -> Self {
+        self.google = Some(GoogleState { config, idp });
+        self
+    }
+
+    pub fn from_config(store: Store, config: &AccountsConfig, clock: Clock) -> Result<Self, String> {
+        let state = Self::new(store, config.rp.clone(), config.weights, config.session_idle_secs, config.session_max_secs, clock.clone());
+        Ok(match &config.google {
+            Some(g) => {
+                let idp = GoogleHttp::new(g, clock)?;
+                state.with_google(g.clone(), Box::new(idp))
+            }
+            None => state,
+        })
     }
 }
 

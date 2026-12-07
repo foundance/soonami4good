@@ -22,6 +22,8 @@ pub const MAX_SESSIONS: usize = 100_000;
 pub const MAX_CEREMONIES: usize = 10_000;
 /// A registration or sign-in ceremony must finish within 5 minutes.
 pub const CEREMONY_TTL_MS: u64 = 5 * 60 * 1000;
+/// A Google sign-in may take longer (account choice, two-step verification at Google).
+pub const GOOGLE_CEREMONY_TTL_MS: u64 = 10 * 60 * 1000;
 
 pub fn random_bytes<const N: usize>() -> [u8; N] {
     let mut b = [0u8; N];
@@ -133,6 +135,20 @@ impl SessionStore {
 pub enum CeremonyKind {
     Register { user_handle: [u8; 32], display_name: Option<String> },
     Login,
+    /// A further passkey for a signed-in profile (the profile's user handle, so authenticators group them).
+    AddPasskey { profile_id: String },
+    /// Google sign-in. The ceremony challenge, base64url encoded, is the OAuth `state`. With
+    /// `link_profile_id` the Google account is linked to that (signed-in) profile instead of signing in.
+    Google { nonce: String, code_verifier: String, redirect_uri: String, link_profile_id: Option<String> },
+}
+
+impl CeremonyKind {
+    fn ttl_ms(&self) -> u64 {
+        match self {
+            CeremonyKind::Google { .. } => GOOGLE_CEREMONY_TTL_MS,
+            _ => CEREMONY_TTL_MS,
+        }
+    }
 }
 
 pub struct Ceremony {
@@ -162,7 +178,8 @@ impl CeremonyStore {
         }
         let id = hex::encode(random_bytes::<16>());
         let challenge = random_bytes::<32>();
-        map.insert(id.clone(), Ceremony { kind, challenge, deadline: now.saturating_add(CEREMONY_TTL_MS) });
+        let deadline = now.saturating_add(kind.ttl_ms());
+        map.insert(id.clone(), Ceremony { kind, challenge, deadline });
         Some((id, challenge))
     }
 
@@ -270,5 +287,18 @@ mod tests {
         let (id, _) = c.begin(CeremonyKind::Login).unwrap();
         advance_secs(&t, CEREMONY_TTL_MS / 1000 + 1);
         assert!(c.take(&id).is_none(), "expired");
+    }
+
+    #[test]
+    fn google_ceremonies_live_ten_minutes() {
+        let (clock, t) = manual();
+        let c = CeremonyStore::new(clock);
+        let google = || CeremonyKind::Google { nonce: "n".into(), code_verifier: "v".into(), redirect_uri: "https://a.example/".into(), link_profile_id: None };
+        let (id, _) = c.begin(google()).unwrap();
+        advance_secs(&t, CEREMONY_TTL_MS / 1000 + 1);
+        assert!(c.take(&id).is_some(), "still open after 5 minutes");
+        let (id, _) = c.begin(google()).unwrap();
+        advance_secs(&t, GOOGLE_CEREMONY_TTL_MS / 1000 + 1);
+        assert!(c.take(&id).is_none(), "expired after 10 minutes");
     }
 }

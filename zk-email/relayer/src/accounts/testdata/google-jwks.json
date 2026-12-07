@@ -1,0 +1,26 @@
+{
+  "keys": [
+    {
+      "kty": "RSA",
+      "n": "7Q8S9tUJn_EVyHPlNkPg6vVa__TxyaJ4kuXbO7ymTcxVYlxBgKaxL_7ARCW_IH9uY1uPN9_5OCDXBGisvrWuN-hzdGRmwl20GbmXDXVn9oilb7iS3nq_BhWfv-bup8a2BQNNxqTggcJUW_YaFKlIXHhxVgaoLnsT3jKitsv5y5zSt_Nppyf1nc_L9HZNSJ-1B_jDZ8qB-CdA9nN8djOcOECEB_oqK1_-k0QRPC5zXWgQZP1mkgF2OxwiyvA0E4-kusqW3WNa8wKqqHMj5IEju_2SNPj00f30W26L2aq4yPIlOjHH9cYlytX7zvh-mJGCaSs_3azzHsLD7w7j8oeoLQ",
+      "e": "AQAB",
+      "kid": "fixture-key-1",
+      "alg": "RS256",
+      "use": "sig"
+    },
+    {
+      "kty": "oct",
+      "kid": "hmac-key",
+      "alg": "HS256",
+      "k": "QuvNovsHspJHoJ9--3BGAGo490gkc1xxuPm8tm_hsjU"
+    },
+    {
+      "kty": "RSA",
+      "n": "0cCSD7Bm6fqZjOPa3QEfD7jXh-_g5BnVj3EsBXQ6YtBnl0mu_nORB-_0ND2fA7xraD8XfguqBalaHNp9A-ONke8dsEUqCeFE28GfUp3JZHKczCdTppCY0jEysbYvOeLYRdVQBJrIkvV9ejojrxazfi6Jiuwx0BP2R0Y_Oe5C1cU",
+      "e": "AQAB",
+      "kid": "short-key",
+      "alg": "RS256",
+      "use": "sig"
+    }
+  ]
+}

@@ -40,7 +40,8 @@ fn state(weights: RoleWeights, clock: Clock) -> web::Data<AccountsState> {
         (CODE_TANK, PANEL, Role::ThinkTank),
         (CODE_OTHER_PANEL, "other-panel", Role::Academic),
     ];
-    let list: Vec<super::store::Invitation> = invitations.iter().map(|(c, p, r)| (Sha256::digest(c.as_bytes()).into(), p.to_string(), *r)).collect();
+    let list: Vec<super::store::Invitation> =
+        invitations.iter().map(|(c, p, r)| super::store::Invitation::new(Sha256::digest(c.as_bytes()).into(), *p, *r)).collect();
     assert_eq!(store.import_invitations(&list).unwrap(), 3);
     web::Data::new(AccountsState::new(store, rp, weights, 60, 600, clock))
 }
@@ -214,7 +215,8 @@ async fn register_profile_logout_and_login_again() {
     assert_eq!(r.body["profile_id"], created["profile_id"]);
     let mut keys: Vec<&str> = r.body.as_object().unwrap().keys().map(String::as_str).collect();
     keys.sort_unstable();
-    assert_eq!(keys, ["academic_verification_status", "display_name", "memberships", "panel_prefs", "profile_id"]);
+    assert_eq!(keys, ["academic_verification_status", "display_name", "memberships", "panel_prefs", "profile_id", "sign_in_methods"]);
+    assert_eq!(r.body["sign_in_methods"], json!({ "passkeys": 1, "google": false }));
 
     let r = authed(&app, Method::POST, "/api/v1/auth/logout", None, &token).await;
     assert_eq!(r.status, 204);
@@ -366,7 +368,7 @@ async fn invitations_and_the_pledge_weight_limit() {
 
     let r = authed(&app, Method::POST, "/api/v1/profile/invitations", invite(&format!("  {CODE_ACADEMIC}  ")), &token).await;
     assert_eq!(r.status, 200, "{}", r.body);
-    assert_eq!(r.body["memberships"], json!([{ "panel_id": PANEL, "role": "academic", "permitted_weight": 1, "pledged": 0, "remaining": 1 }]));
+    assert_eq!(r.body["memberships"], json!([{ "panel_id": PANEL, "role": "academic", "permitted_weight": 1, "pledged": 0, "remaining": 1, "gas": "role_default" }]));
     let r = authed(&app, Method::POST, "/api/v1/profile/invitations", invite(CODE_TANK), &token).await;
     assert_eq!(r.status, 409, "one invitation (one role) per panel and account");
 
@@ -579,3 +581,5 @@ async fn challenge_routes_are_unchanged_with_or_without_the_account_module() {
         assert_eq!(send(&app, atest::TestRequest::get().uri("/api/v1/profile")).await.status, if enabled { 401 } else { 404 });
     }
 }
+
+mod google;

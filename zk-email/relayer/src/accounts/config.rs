@@ -1,5 +1,6 @@
 //! Account module configuration and shared input validation.
 
+use super::google::{GoogleConfig, DEFAULT_AUTH_ENDPOINT, DEFAULT_JWKS_URI, DEFAULT_TOKEN_ENDPOINT};
 use super::webauthn::RelyingParty;
 use std::collections::HashSet;
 
@@ -101,6 +102,8 @@ pub struct AccountsConfig {
     pub session_max_secs: u64,
     pub weights: RoleWeights,
     pub invites_file: Option<String>,
+    /// Google sign-in, enabled by GOOGLE_CLIENT_ID (`google_from_lookup`).
+    pub google: Option<GoogleConfig>,
 }
 
 /// Reads the configuration through `get` (the process environment in production, a map in
@@ -151,6 +154,7 @@ pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Result<Option<Accoun
         None => RoleWeights::default(),
     };
 
+    let google = google_from_lookup(get, &origins)?;
     Ok(Some(AccountsConfig {
         db_path,
         rp: RelyingParty { id: rp_id, name: rp_name, origins, require_uv },
@@ -158,7 +162,99 @@ pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Result<Option<Accoun
         session_max_secs,
         weights,
         invites_file: var("INVITES_FILE"),
+        google,
     }))
+}
+
+/// Minimum length of GOOGLE_SUBJECT_KEY (e.g. `openssl rand -hex 32` gives 64 characters).
+pub const MIN_GOOGLE_SUBJECT_KEY_LEN: usize = 32;
+
+/// Google sign-in settings. Ok(None) when GOOGLE_CLIENT_ID is unset (Google sign-in is then not
+/// offered). Once the client id is set, the client secret, the redirect URIs and the subject key are
+/// required, so a half-configured Google sign-in never starts. `app_origins` are the WebAuthn origins:
+/// every redirect URI must lead back to one of them, because the app there completes the sign-in.
+/// GOOGLE_AUTH_ENDPOINT, GOOGLE_TOKEN_ENDPOINT and GOOGLE_JWKS_URI default to Google's and exist for
+/// local tests (http only on a loopback host).
+pub fn google_from_lookup(get: &dyn Fn(&str) -> Option<String>, app_origins: &[String]) -> Result<Option<GoogleConfig>, String> {
+    let var = |k: &str| get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let Some(client_id) = var("GOOGLE_CLIENT_ID") else {
+        for k in ["GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URIS", "GOOGLE_SUBJECT_KEY"] {
+            if var(k).is_some() {
+                return Err(format!("{k} is set but GOOGLE_CLIENT_ID is not: set both, or neither"));
+            }
+        }
+        return Ok(None);
+    };
+    let printable = |s: &str| s.bytes().all(|b| b.is_ascii_graphic());
+    if client_id.len() > 200 || !printable(&client_id) || !client_id.ends_with(".apps.googleusercontent.com") {
+        return Err("GOOGLE_CLIENT_ID must be an OAuth client id ending in .apps.googleusercontent.com".to_string());
+    }
+    let client_secret = var("GOOGLE_CLIENT_SECRET").ok_or("GOOGLE_CLIENT_SECRET is required when GOOGLE_CLIENT_ID is set")?;
+    if client_secret.len() < 10 || client_secret.len() > 200 || !printable(&client_secret) {
+        return Err("GOOGLE_CLIENT_SECRET must be 10 to 200 printable characters".to_string());
+    }
+    let subject_key = var("GOOGLE_SUBJECT_KEY").ok_or("GOOGLE_SUBJECT_KEY is required when GOOGLE_CLIENT_ID is set")?;
+    if subject_key.len() < MIN_GOOGLE_SUBJECT_KEY_LEN {
+        return Err(format!("GOOGLE_SUBJECT_KEY must be at least {MIN_GOOGLE_SUBJECT_KEY_LEN} characters (openssl rand -hex 32)"));
+    }
+    let raw = var("GOOGLE_REDIRECT_URIS").ok_or("GOOGLE_REDIRECT_URIS is required when GOOGLE_CLIENT_ID is set")?;
+    let mut redirect_uris: Vec<String> = Vec::new();
+    for uri in raw.split(',').map(str::trim).filter(|u| !u.is_empty()) {
+        if !valid_redirect_uri(uri) {
+            return Err(format!("GOOGLE_REDIRECT_URIS entry {uri:?} must be an absolute https URL (http only on localhost) without a fragment"));
+        }
+        let origin = url_origin(uri);
+        if !app_origins.iter().any(|o| o == origin) {
+            return Err(format!("GOOGLE_REDIRECT_URIS entry {uri:?} is not on one of the WEBAUTHN_ORIGINS (the app completes the sign-in)"));
+        }
+        if !redirect_uris.iter().any(|u| u == uri) {
+            redirect_uris.push(uri.to_string());
+        }
+    }
+    if redirect_uris.is_empty() {
+        return Err("GOOGLE_REDIRECT_URIS must list at least one URL".to_string());
+    }
+    let endpoint = |name: &str, default: &str| -> Result<String, String> {
+        match var(name) {
+            None => Ok(default.to_string()),
+            Some(u) if valid_redirect_uri(&u) => Ok(u),
+            Some(u) => Err(format!("{name} {u:?} must be an https URL (http only on a loopback host, for tests)")),
+        }
+    };
+    Ok(Some(GoogleConfig {
+        client_id,
+        client_secret,
+        redirect_uris,
+        subject_key: subject_key.into_bytes(),
+        auth_endpoint: endpoint("GOOGLE_AUTH_ENDPOINT", DEFAULT_AUTH_ENDPOINT)?,
+        token_endpoint: endpoint("GOOGLE_TOKEN_ENDPOINT", DEFAULT_TOKEN_ENDPOINT)?,
+        jwks_uri: endpoint("GOOGLE_JWKS_URI", DEFAULT_JWKS_URI)?,
+    }))
+}
+
+/// `scheme://host[:port]` of an absolute URL (the part before the path).
+fn url_origin(u: &str) -> &str {
+    let after = u.find("://").map(|i| i + 3).unwrap_or(0);
+    match u[after..].find(['/', '?', '#']) {
+        Some(i) => &u[..after + i],
+        None => u,
+    }
+}
+
+fn loopback_http(u: &str) -> bool {
+    ["http://localhost", "http://127.0.0.1"]
+        .iter()
+        .any(|p| u.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/', '?'])))
+}
+
+/// A URL the relay sends a browser to or calls: https (http only on localhost or 127.0.0.1), a valid
+/// origin, printable ASCII, no fragment.
+pub fn valid_redirect_uri(u: &str) -> bool {
+    u.len() <= 2048
+        && u.bytes().all(|b| b.is_ascii_graphic())
+        && !u.contains('#')
+        && (u.starts_with("https://") || loopback_http(u))
+        && valid_origin(url_origin(u))
 }
 
 fn parse_secs(raw: Option<String>, name: &str, default: u64, min: u64, max: u64) -> Result<u64, String> {
@@ -322,6 +418,62 @@ mod tests {
             pairs.push((k, v));
             assert!(from_lookup(&lookup(&pairs)).is_err(), "{k}={v:?} must be refused");
         }
+    }
+
+    const GOOGLE: [(&str, &str); 4] = [
+        ("GOOGLE_CLIENT_ID", "1234-abc.apps.googleusercontent.com"),
+        ("GOOGLE_CLIENT_SECRET", "placeholder-secret-for-tests"),
+        ("GOOGLE_REDIRECT_URIS", "https://vote.example/app/, https://app.vote.example:8443/Scientific_Vote_App.html"),
+        ("GOOGLE_SUBJECT_KEY", "0123456789abcdef0123456789abcdef"),
+    ];
+
+    #[test]
+    fn google_sign_in_is_off_without_a_client_id_and_complete_with_one() {
+        let c = from_lookup(&lookup(&BASE)).unwrap().unwrap();
+        assert!(c.google.is_none(), "no GOOGLE_CLIENT_ID: Google sign-in is not offered");
+
+        let mut pairs = BASE.to_vec();
+        pairs.extend(GOOGLE);
+        let g = from_lookup(&lookup(&pairs)).unwrap().unwrap().google.unwrap();
+        assert_eq!(g.redirect_uris, ["https://vote.example/app/", "https://app.vote.example:8443/Scientific_Vote_App.html"]);
+        assert_eq!(g.token_endpoint, "https://oauth2.googleapis.com/token");
+        assert_eq!(g.jwks_uri, "https://www.googleapis.com/oauth2/v3/certs");
+        let debug = format!("{g:?}");
+        assert!(!debug.contains("placeholder-secret-for-tests") && !debug.contains("0123456789abcdef0123456789abcdef"), "{debug}");
+
+        // Loopback endpoints for local tests.
+        pairs.push(("GOOGLE_TOKEN_ENDPOINT", "http://127.0.0.1:9999/token"));
+        assert_eq!(from_lookup(&lookup(&pairs)).unwrap().unwrap().google.unwrap().token_endpoint, "http://127.0.0.1:9999/token");
+    }
+
+    #[test]
+    fn half_configured_google_sign_in_is_refused() {
+        // A Google setting without the client id.
+        let mut pairs = BASE.to_vec();
+        pairs.push(("GOOGLE_SUBJECT_KEY", "0123456789abcdef0123456789abcdef"));
+        assert!(from_lookup(&lookup(&pairs)).is_err());
+
+        let cases: &[(&str, &str)] = &[
+            ("GOOGLE_CLIENT_ID", "not-a-client-id"),
+            ("GOOGLE_CLIENT_SECRET", ""),
+            ("GOOGLE_CLIENT_SECRET", "short"),
+            ("GOOGLE_SUBJECT_KEY", "too-short"),
+            ("GOOGLE_REDIRECT_URIS", ""),
+            ("GOOGLE_REDIRECT_URIS", "https://evil.example/app/"),
+            ("GOOGLE_REDIRECT_URIS", "http://vote.example/app/"),
+            ("GOOGLE_REDIRECT_URIS", "https://vote.example/app/#frag"),
+            ("GOOGLE_TOKEN_ENDPOINT", "http://oauth2.googleapis.com/token"),
+            ("GOOGLE_JWKS_URI", "ftp://keys.example/certs"),
+        ];
+        for (k, v) in cases {
+            let mut pairs: Vec<(&str, &str)> = BASE.to_vec();
+            pairs.extend(GOOGLE.iter().filter(|(gk, _)| gk != k).copied());
+            pairs.push((k, v));
+            assert!(from_lookup(&lookup(&pairs)).is_err(), "{k}={v:?} must be refused");
+        }
+        assert!(valid_redirect_uri("http://localhost:8080/Scientific_Vote_App.html"));
+        assert!(!valid_redirect_uri("http://localhost.evil.example/"));
+        assert_eq!(url_origin("https://a.example:8443/x/y?z"), "https://a.example:8443");
     }
 
     #[test]

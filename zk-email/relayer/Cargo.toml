@@ -21,6 +21,11 @@ p256 = { version = "0.13", features = ["ecdsa"] }
 base64 = "0.22"
 rand = "0.8"
 hex = "0.4"
+# Google sign-in (src/accounts/google.rs): RS256 ID-token checks with ring (already used by hickory),
+# HMAC-SHA256 of the Google account number, and the HTTPS token exchange and key fetch (rustls with ring).
+ring = "0.17"
+hmac = "0.12"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 [dev-dependencies]
 actix-http = "3"
