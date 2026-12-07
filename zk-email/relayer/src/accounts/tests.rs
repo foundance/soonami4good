@@ -58,7 +58,7 @@ fn relay_config() -> RelayConfig {
 macro_rules! app_with {
     ($broker:expr, $accounts:expr) => {{
         let (broker, accounts) = ($broker, $accounts);
-        atest::init_service(App::new().configure(move |c| configure_app(c, broker, relay_config(), accounts))).await
+        atest::init_service(App::new().configure(move |c| configure_app(c, broker, relay_config(), accounts, None))).await
     }};
 }
 

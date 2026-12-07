@@ -16,8 +16,13 @@
 //! Optional account module (src/accounts, enabled by RELAY_DB_PATH): Google and passkey sign-in,
 //! profiles, invitations and pledge counters. It is separate from the challenge broker and never sees
 //! a challenge id, seat, commitment, nullifier or ballot.
+//!
+//! Optional cast queue and ballot board (src/casts, enabled by CAST_QUEUE_DB_PATH): sealed ballots in,
+//! sponsored ones queued for the DAO vault's batch submission, self-paid ones reported; per-lane counts,
+//! receipts and on-chain ballots out. Its own database file; never linked to an account.
 
 mod accounts;
+mod casts;
 
 use actix_cors::Cors;
 use actix_web::{http::Method, web, App, HttpRequest, HttpResponse, HttpServer, Responder};
@@ -379,16 +384,21 @@ fn build_cors() -> Cors {
 
 /// Account endpoints when the module is enabled: shared state and the account CORS origins.
 type AccountsSetup = Option<(web::Data<accounts::AccountsState>, Vec<String>)>;
+/// Cast queue and ballot board when enabled: shared state and the board's CORS origins.
+type CastsSetup = Option<(web::Data<casts::CastsState>, Vec<String>)>;
 
 /// Registers every relay route; used by `main` and by the tests. The account scopes come first: the
 /// empty-prefix scope after them matches every path, and its GET-only CORS must never answer an
 /// account preflight. The challenge routes keep exactly the CORS policy they had before.
-fn configure_app(cfg: &mut web::ServiceConfig, broker: Arc<ChallengeBroker>, relay: RelayConfig, accounts: AccountsSetup) {
+fn configure_app(cfg: &mut web::ServiceConfig, broker: Arc<ChallengeBroker>, relay: RelayConfig, accounts: AccountsSetup, casts: CastsSetup) {
     cfg.app_data(web::Data::new(broker))
         .app_data(web::Data::new(relay))
         .app_data(web::PayloadConfig::new(MAX_HEADER_BYTES));
     if let Some((state, origins)) = accounts {
         accounts::configure(cfg, state, &origins);
+    }
+    if let Some((state, origins)) = casts {
+        casts::configure(cfg, state, &origins);
     }
     cfg.service(
         web::scope("")
@@ -465,6 +475,41 @@ fn accounts_from_env() -> AccountsSetup {
     Some((web::Data::new(state), origins))
 }
 
+/// Reads the cast queue configuration. Exits (fail closed) on any invalid or half-set value.
+fn casts_from_env() -> CastsSetup {
+    let config = match casts::config_from_lookup(&|k| std::env::var(k).ok()) {
+        Ok(Some(c)) => c,
+        Ok(None) => {
+            info!("cast queue disabled (CAST_QUEUE_DB_PATH unset)");
+            return None;
+        }
+        Err(e) => {
+            error!("{e}");
+            std::process::exit(2);
+        }
+    };
+    let state = match casts::CastsState::from_config(&config) {
+        Ok(s) => s,
+        Err(e) => {
+            error!("{e}");
+            std::process::exit(2);
+        }
+    };
+    let (origins, warnings) = accounts::config::parse_cors_origins(&std::env::var("CORS_ALLOWED_ORIGINS").unwrap_or_default());
+    for w in warnings {
+        warn!("{w}");
+    }
+    for (id, entry) in &state.panels {
+        let vault = if entry.vault.address.is_some() { "vault address set" } else { "vault not configured (placeholder)" };
+        let deployed = if entry.rules.is_some() { "registry set" } else { "no registry yet: casts are refused" };
+        info!("cast queue: panel {id}: {deployed}; {vault}");
+    }
+    if state.vault_secret_digest.is_none() {
+        info!("vault submitter interface disabled (VAULT_SUBMITTER_SECRET unset)");
+    }
+    Some((web::Data::new(state), origins))
+}
+
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
     tracing_subscriber::fmt::init();
@@ -482,10 +527,11 @@ async fn main() -> std::io::Result<()> {
     let broker = Arc::new(ChallengeBroker::new());
     // Built once, outside the per-worker factory, so all workers share sessions and ceremonies.
     let accounts = accounts_from_env();
+    let casts = casts_from_env();
 
     HttpServer::new(move || {
-        let (broker, cfg, accounts) = (broker.clone(), cfg.clone(), accounts.clone());
-        App::new().configure(move |c| configure_app(c, broker, cfg, accounts))
+        let (broker, cfg, accounts, casts) = (broker.clone(), cfg.clone(), accounts.clone(), casts.clone());
+        App::new().configure(move |c| configure_app(c, broker, cfg, accounts, casts))
     })
     .bind(bind)?
     .run()
