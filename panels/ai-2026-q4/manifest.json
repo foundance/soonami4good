@@ -22,6 +22,7 @@
     "panel_merkle_root": null,
     "dkim_key_set_root": null,
     "dkim_key_hashes": null,
+    "dkim_key_snapshot": null,
     "voting_closes_at": null,
     "relay_url": null,
     "mail_domain": null,

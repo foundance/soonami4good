@@ -42,8 +42,9 @@ const DENY = [
 
 /**
  * @param options.root     directory to serve (default: the repository root)
- * @param options.overrides map of request path (without leading slash) -> { body, type }, served from
- *                          memory before the file system (used by tests for extra manifests)
+ * @param options.overrides map of request path (without leading slash) -> { body, type, hold }, served from
+ *                          memory before the file system (used by tests for extra manifests); `hold`, a
+ *                          promise, keeps the response back until it settles (to test what the app shows meanwhile)
  */
 export function createAppServer({ root = REPO_ROOT, overrides = {} } = {}) {
   const base = path.resolve(root);
@@ -62,7 +63,7 @@ export function createAppServer({ root = REPO_ROOT, overrides = {} } = {}) {
     if (rel === "") rel = "Scientific_Vote_App.html";
     if (Object.prototype.hasOwnProperty.call(overrides, rel)) {
       const o = overrides[rel];
-      return send(200, o.body, o.type || TYPES[path.extname(rel)] || "application/octet-stream");
+      return Promise.resolve(o.hold).then(() => send(200, o.body, o.type || TYPES[path.extname(rel)] || "application/octet-stream"));
     }
     const abs = path.resolve(base, rel);
     const relPosix = path.relative(base, abs).split(path.sep).join("/");

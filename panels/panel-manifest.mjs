@@ -120,6 +120,7 @@ export function validatePanelManifest(m) {
     for (const k of ["registry_address", "verifier_address"]) if (c[k] !== null && !ADDRESS_RE.test(String(c[k]))) errors.push(`config.${k} must be a 0x address or null`);
     for (const k of ["panel_merkle_root", "dkim_key_set_root"]) if (c[k] !== null && !FIELD_RE.test(String(c[k]))) errors.push(`config.${k} must be a field element (0x hex or decimal) or null`);
     checkHref(errors, "config.dkim_key_hashes", c.dkim_key_hashes);
+    checkHref(errors, "config.dkim_key_snapshot", c.dkim_key_snapshot);
     if (c.voting_closes_at !== null && !(typeof c.voting_closes_at === "string" && ISO_RE.test(c.voting_closes_at))) errors.push("config.voting_closes_at must be ISO 8601 or null");
     if (c.relay_url !== null && !(isUrlOrPath(c.relay_url, { allowRelative: false }))) errors.push("config.relay_url must be an https URL (http only for localhost) or null");
     if (c.mail_domain !== null) {

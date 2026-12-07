@@ -87,7 +87,7 @@
     "config": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["chain_id", "registry_address", "verifier_address", "panel_merkle_root", "dkim_key_set_root", "dkim_key_hashes", "voting_closes_at", "relay_url", "mail_domain", "artifacts"],
+      "required": ["chain_id", "registry_address", "verifier_address", "panel_merkle_root", "dkim_key_set_root", "dkim_key_hashes", "dkim_key_snapshot", "voting_closes_at", "relay_url", "mail_domain", "artifacts"],
       "properties": {
         "chain_id": { "type": ["integer", "null"], "minimum": 1 },
         "registry_address": { "$ref": "#/$defs/address" },
@@ -95,6 +95,7 @@
         "panel_merkle_root": { "$ref": "#/$defs/fieldElement" },
         "dkim_key_set_root": { "$ref": "#/$defs/fieldElement" },
         "dkim_key_hashes": { "$ref": "#/$defs/hrefRef" },
+        "dkim_key_snapshot": { "$ref": "#/$defs/hrefRef" },
         "voting_closes_at": { "$ref": "#/$defs/nullableIsoDateTime" },
         "relay_url": { "type": ["string", "null"], "description": "HTTPS origin of the relay (accounts and claim header stream). Null: the app offers only a labelled local preview, never an authenticated session." },
         "mail_domain": { "$ref": "#/$defs/hostName" },

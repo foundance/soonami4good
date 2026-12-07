@@ -18,6 +18,8 @@ import { findBrowser, launchBrowser } from "./cdp.mjs";
 import { decodeBackupCode } from "../../zk-email/client/src/voter-identity.js";
 import { describeSecret } from "../../zk-email/client/src/enrolment.js";
 import { dkimSignedData } from "../../zk-email/client/src/dkim-canonical.js";
+import { poseidon as clientPoseidon } from "../../zk-email/client/src/poseidon-wide.js";
+import { buildDkimKeyTree, buildPanelTree, dkimKeyHash, identityCommitment, newVoterSecret, toJsonInput } from "../../zk-email/circuits/scripts/inputs.js";
 
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "panels", "ai-2026-q4", "manifest.json"), "utf8"));
 const executable = findBrowser();
@@ -63,18 +65,18 @@ const json = (o) => ({ body: JSON.stringify(o), type: "application/json; charset
 
 let server;
 let base;
+const overrides = {}; // read by the server on every request, so a test can publish files later
 let browser;
 let page;
 
 before(async () => {
   if (skip) return;
-  server = createAppServer({
-    overrides: {
-      "panels/browser-test-panel/manifest.json": json(otherManifest()),
-      "panels/browser-bad-panel/manifest.json": json(badManifest()),
-      "panels/browser-claim-panel/manifest.json": json(claimManifest()),
-    },
+  Object.assign(overrides, {
+    "panels/browser-test-panel/manifest.json": json(otherManifest()),
+    "panels/browser-bad-panel/manifest.json": json(badManifest()),
+    "panels/browser-claim-panel/manifest.json": json(claimManifest()),
   });
+  server = createAppServer({ overrides });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${server.address().port}/Scientific_Vote_App.html`;
   browser = await launchBrowser(executable);
@@ -311,32 +313,48 @@ test("a dropped signed .eml is canonicalised in the browser and reported, but no
   assert.deepEqual(page.errors, []);
 });
 
-// A signed claim email as the seat's mail server would send it: a fresh RSA key signs the relaxed-canonical
-// headers (the app reads the signature but has no key to check it against; dkim_canonical_test.js does that).
-function signedClaimEmail(subject) {
-  const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+// A throw-away DKIM key of an institution: the RSA key and its DNS TXT record.
+function dkimKey(domain, selector) {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const modulus = BigInt("0x" + Buffer.from(publicKey.export({ format: "jwk" }).n, "base64url").toString("hex"));
+  const record = `v=DKIM1; k=rsa; p=${publicKey.export({ type: "spki", format: "der" }).toString("base64")}`;
+  return { domain, selector, privateKey, modulus, record };
+}
+
+// A signed claim email as the seat's mail server would send it: the key signs the relaxed-canonical headers (by
+// default a fresh key, which the app can read but not check; dkim_canonical_test.js checks real signatures).
+function signedClaimEmail(subject, { key = dkimKey("uni-a.example.org", "sel1"), from = "seat1@uni-a.example.org" } = {}) {
   const raw = [
-    "From: Seat One <seat1@uni-a.example.org>",
+    `From: Seat Holder <${from}>`,
     "To: verify-test@verify.example.org",
     `Subject: ${subject}`,
     "Date: Tue, 8 Dec 2026 09:00:00 +0000",
-    "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=uni-a.example.org; s=sel1; h=from:to:subject:date; bh=AAAA; b=QUJD",
+    `DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=${key.domain}; s=${key.selector}; h=from:to:subject:date; bh=AAAA; b=QUJD`,
     "",
     "",
   ].join("\r\n");
   const signed = dkimSignedData(raw).signedHeaders;
-  const b = crypto.sign("sha256", Buffer.from(signed, "latin1"), privateKey).toString("base64");
+  const b = crypto.sign("sha256", Buffer.from(signed, "latin1"), key.privateKey).toString("base64");
   return raw.replace("b=QUJD", `b=${b}`);
 }
-async function dropEml(text) {
+/** Puts an .eml into the file input (the app's handler starts); returns the temporary directory to remove. */
+async function startDrop(text) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claim-eml-"));
   const file = path.join(dir, "claim.eml");
   fs.writeFileSync(file, text);
-  await page.eval(`delete document.querySelector("#proof-status-card").dataset.dkim`);
+  await page.eval(`(() => { const c = document.querySelector("#proof-status-card").dataset; delete c.dkim; delete c.input; })()`);
   const { root } = await page.send("DOM.getDocument", { depth: -1, pierce: true });
   const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#eml-upload" });
   await page.send("DOM.setFileInputFiles", { nodeId, files: [file] });
-  await page.waitFor(`document.querySelector("#proof-status-card").dataset.dkim`, { what: "DKIM read" });
+  return dir;
+}
+async function dropEml(text) {
+  const dir = await startDrop(text);
+  // Read, and for this ballot's claim also the circuit input settled (built, refused or unavailable).
+  await page.waitFor(
+    `(() => { const c = document.querySelector("#proof-status-card").dataset; return Boolean(c.dkim && (c.claim !== "current" || ["built", "refused", "unavailable", "stale"].includes(c.input))); })()`,
+    { what: "the email handled", timeout: 60_000 },
+  );
   fs.rmSync(dir, { recursive: true, force: true });
   return page.eval(`document.querySelector("#proof-status-card").dataset.claim`);
 }
@@ -374,6 +392,8 @@ test("with a PanelRegistry configured the claim Subject is the real blinded comm
   const status = await page.text("#proof-status-text");
   assert.match(status, /DKIM signature read; no proof yet\. Signed by uni-a\.example\.org \(selector sel1, relaxed canonicalisation\), From seat1@uni-a\.example\.org/);
   assert.match(status, /Its Subject is this ballot's claim, shown in this tab\./);
+  assert.match(status, /The circuit input cannot be built: this panel has not published the panel root, the DKIM key-set root, the audit list of the Scientific Panel lane, the audit list of the Stakeholder Panel lane, the DKIM key-hash list, the DKIM key snapshot yet/);
+  assert.equal(await page.eval(`document.querySelector("#proof-status-card").dataset.input`), "unavailable");
   assert.match(status, /nothing was proven and this cannot seal/);
   assert.doesNotMatch(status, /not sent from your seat's domain/);
   assert.equal(await page.eval(`document.querySelector("#proof-status-card").dataset.proofStatus`), "failed");
@@ -396,5 +416,94 @@ test("without a PanelRegistry the demo panel keeps the labelled DEMO Subject", a
   assert.equal(await page.eval("document.body.dataset.claimSubject"), "demo");
   assert.match(await page.text("#challenge-subj"), /^SV-AI-2026-CLAIM:DEMO:seat=1:lane=sci:anon=0:coi=0$/);
   assert.match(await page.text("#claim-note"), /no deployed PanelRegistry/);
+  assert.deepEqual(page.errors, []);
+});
+
+// A draft panel that has published everything the browser builds a circuit input from: both lanes' audit lists,
+// the DKIM key-hash list and key snapshot, both roots, and a (test) registry. Throw-away keys and addresses; only
+// the proving artifacts are missing, as in this build.
+function publishProofPanel() {
+  const keys = [dkimKey("uni-a.example.org", "sel1"), dkimKey("tech-b.example.org", "s1")];
+  const panel = buildPanelTree(clientPoseidon, [
+    { seatId: 1n, coiFlag: 0n, address: "seat1@uni-a.example.org", idCommitment: 0n }, // did not enrol: named only
+    { seatId: 2n, coiFlag: 0n, address: "seat2@tech-b.example.org", idCommitment: identityCommitment(clientPoseidon, newVoterSecret()) },
+    { seatId: 2n, coiFlag: 1n, address: "fellow@thinktank.example.org", idCommitment: 0n },
+  ]);
+  const keyHashes = keys.map((k) => dkimKeyHash(clientPoseidon, k.modulus));
+  const dkimTree = buildDkimKeyTree(clientPoseidon, keyHashes);
+  const dir = "panels/browser-proof-panel";
+  const pinned = (name, value) => {
+    const body = JSON.stringify(value);
+    overrides[`${dir}/${name}`] = { body, type: "application/json; charset=utf-8" };
+    return { href: `${dir}/${name}`, sha256: crypto.createHash("sha256").update(body).digest("hex") };
+  };
+  const m = claimManifest();
+  m.panel_id = "browser-proof-panel";
+  m.config.panel_merkle_root = "0x" + panel.root.toString(16);
+  m.config.dkim_key_set_root = dkimTree.root.toString();
+  m.config.dkim_key_hashes = pinned("dkim-key-hashes.json", keyHashes.map(String));
+  m.config.dkim_key_snapshot = pinned("dkim-keys.json", keys.map(({ domain, selector, record }) => ({ domain, selector, record })));
+  m.seat_lists.lane0.audit_list = pinned("audit-lane0.json", toJsonInput(panel.publicList.filter((e) => e.coiFlag === 0n)));
+  m.seat_lists.lane1.audit_list = pinned("audit-lane1.json", toJsonInput(panel.publicList.filter((e) => e.coiFlag === 1n)));
+  overrides[`${dir}/manifest.json`] = json(m);
+  return { keys };
+}
+
+test("with the panel's lists published, a claim email becomes a circuit input in the browser; without artifacts nothing is proven", async (t) => {
+  if (skip) return t.skip(skip);
+  const { keys } = publishProofPanel();
+  await open("?panel=browser-proof-panel&role=sci&seat=1");
+  assert.equal(await page.eval("document.body.dataset.appState"), "ready", await page.text("body"));
+  await page.click("#btn-local-preview");
+  await page.click('.step[data-go="step3"]');
+  const named = await page.text("#challenge-subj");
+  assert.match(named, /^SV-AI-2026-CLAIM:[0-9a-f]{64}$/);
+  const input = () => page.eval(`document.querySelector("#proof-status-card").dataset.input`);
+
+  // The first build waits for the published lists (held back here). Changing the ballot meanwhile drops it.
+  const snapshot = overrides["panels/browser-proof-panel/dkim-keys.json"];
+  let release;
+  snapshot.hold = new Promise((resolve) => (release = resolve));
+  const dir = await startDrop(signedClaimEmail(named, { key: keys[0] }));
+  await page.waitFor(`document.querySelector("#proof-status-card").dataset.input === "pending"`, { what: "input being built" });
+  await page.click("#anon-toggle");
+  await page.waitFor(`document.querySelector("#proof-status-card").dataset.input === "stale"`, { what: "stale input" });
+  assert.match(await page.text("#proof-status-text"), /^Anonymity setting changed\. Drop the claim email again for the ballot as it is set now\.$/);
+  delete snapshot.hold;
+  release();
+  await page.click("#anon-toggle");
+  assert.equal(await page.text("#challenge-subj"), named);
+  fs.rmSync(dir, { recursive: true, force: true });
+
+  // Seat 1 did not enrol, so it votes named; its institution's key is in the snapshot.
+  assert.equal(await dropEml(signedClaimEmail(named, { key: keys[0] })), "current");
+  let status = await page.text("#proof-status-text");
+  assert.equal(await input(), "built", status);
+  assert.match(status, /^Circuit input built in this browser; no proof\./);
+  assert.match(status, /Seat #1 was found by your From address in the published audit list, the key uni-a\.example\.org \(selector sel1\) in the published key snapshot, the signature checked, and the panel and key-set roots equal the manifest's\./);
+  assert.match(status, /This panel has no proving artifacts yet \(the trusted setup has not been run\), so nothing was proven and this cannot seal\./);
+  assert.equal(await page.eval(`document.querySelector("#proof-status-card").dataset.proofStatus`), "failed");
+  assert.equal(await page.eval(`document.querySelector("#zk-worker-panel").style.display`), "none", "no prover ran: a real input is never simulated");
+  assert.equal(await page.eval(`document.querySelector("#cast-vote-btn").disabled`), true);
+  assert.equal(await page.eval(`document.querySelector('#cast-checklist [data-check="proof"]').dataset.ok`), "false");
+
+  // The same seat cannot vote anonymously: it did not enrol.
+  await page.click("#anon-toggle");
+  const anonymous = await page.text("#challenge-subj");
+  assert.equal(await dropEml(signedClaimEmail(anonymous, { key: keys[0] })), "current");
+  assert.equal(await input(), "refused");
+  assert.match(await page.text("#proof-status-text"), /The circuit input cannot be built: this seat did not enrol, so it can only vote named \(with its seat disclosed\), so nothing was proven/);
+  await page.click("#anon-toggle");
+
+  // An address without a seat in the lane, a key outside the snapshot, and an email changed after signing.
+  assert.equal(await dropEml(signedClaimEmail(named, { key: keys[0], from: "someone@uni-a.example.org" })), "current");
+  assert.match(await page.text("#proof-status-text"), /someone@uni-a\.example\.org holds no seat in lane 0 of the published audit list/);
+  assert.equal(await dropEml(signedClaimEmail(named, { key: dkimKey("uni-a.example.org", "rogue") })), "current");
+  assert.match(await page.text("#proof-status-text"), /no DKIM signature of this email was made with a key on the panel's allow-list/);
+  const changed = signedClaimEmail(named, { key: keys[0] }).replace("09:00:00 +0000", "09:00:09 +0000");
+  assert.equal(await dropEml(changed), "current");
+  assert.match(await page.text("#proof-status-text"), /does not verify: the email was changed after it was signed/);
+  assert.equal(await input(), "refused");
+  assert.equal(await page.eval(`document.querySelector("#cast-vote-btn").disabled`), true);
   assert.deepEqual(page.errors, []);
 });

@@ -35,7 +35,7 @@ seal a ballot, even with a real proof.
 | `panel_id`, `title`, `topic`, `description`, `intro` | `panel_id` matches the directory name and `^[a-z0-9][a-z0-9-]{0,63}$`. |
 | `election_epoch` | Part of every nullifier and claim. |
 | `protocol` | v1 protocol constants, the same for every panel: `claim_subject_prefix: "SV-AI-2026-CLAIM:"`, `enroll_subject_prefix: "SV-AI-2026-ENROLL:"`. See "Subject prefix" below. |
-| `config` | Deployment values, `null` until known: `chain_id`, `registry_address`, `verifier_address`, `panel_merkle_root`, `dkim_key_set_root`, `dkim_key_hashes` (`{href, sha256}`: a JSON array of the allow-listed DKIM key hashes as strings), `voting_closes_at`, `relay_url` (https; http only for localhost), `mail_domain` (the verification mail domain; never an ENS name), `artifacts` (`wasm_url`, `zkey_url`, `vkey_url`, `snarkjs_url`, each pinned by SHA-256; all or none). While no artifacts are set the app runs the labelled demo prover, which can never seal. |
+| `config` | Deployment values, `null` until known: `chain_id`, `registry_address`, `verifier_address`, `panel_merkle_root`, `dkim_key_set_root`, `dkim_key_hashes` (`{href, sha256}`: a JSON array of the allow-listed DKIM key hashes as strings), `dkim_key_snapshot` (`{href, sha256}`: a JSON array `[{domain, selector, record}]` with the DNS TXT record of every listed key, so the browser reads the signing key itself instead of asking a server for one institution's key; every key in it must be on the hash list), `voting_closes_at`, `relay_url` (https; http only for localhost), `mail_domain` (the verification mail domain; never an ENS name), `artifacts` (`wasm_url`, `zkey_url`, `vkey_url`, `snarkjs_url`, each pinned by SHA-256; all or none). While no artifacts are set the app runs the labelled demo prover, which can never seal. |
 | `answer_format` | v1: positions 1 to 10, weights `none sl mod con str`. |
 | `questions` | 1 to 50 statements `{id, text}`; ids are unique. Questions live here, so a new topic or new wording needs no circuit change. |
 | `lanes` | `sci` (coi_flag 0) and `stk` (coi_flag 1) are in the circuit and each names a seat list; `gen` (general public) is outside the circuit and must be marked `demo` until personhood is designed. |
@@ -53,7 +53,7 @@ Seats are numbered **per lane, from 1** (`seat_id`); the app uses `seat_id` ever
 never a list index. Entries are public: `seat_id`, `display_name`, optional `institution`, `mail_domain`,
 `orcid`. The validator refuses mail addresses, commitments, secrets and nullifiers in entries. The audit list
 (lane, seat, address hash, identity commitment, leaf; `inputs.js buildPanelTree().publicList`) is a separate,
-pinned file produced after enrolment.
+pinned file produced after enrolment: a JSON array of `{seatId, coiFlag, addrHash, idCommitment, enrolled, leaf}` with the numbers as decimal strings (`inputs.js toJsonInput()`), one file per lane. The app rebuilds the panel tree from the lists of every lane and the key set from `dkim_key_hashes` and `dkim_key_snapshot`, and builds a ballot's circuit input only when both roots equal `config.panel_merkle_root` and `config.dkim_key_set_root` (`zk-email/client/src/prover-input.js`).
 
 **No 300 cap.** A lane holds up to **511 seats**. The panel tree has depth 10 and puts a seat at leaf index
 `coi_flag * 512 + seat_id`, and the circuit constrains `1 <= seat_id < 512`, so 511 is the lane capacity

@@ -1518,6 +1518,9 @@ import { boardCounts, resultGroups, SOURCE, sourceLabel, tallyBallots, WEIGHT_MU
 import { kycCheckpoint } from "./zk-email/client/src/kyc-hook.js";
 import { dkimSignedData } from "./zk-email/client/src/dkim-canonical.js";
 import { ClaimBook, SUBJECT_PREFIX } from "./zk-email/client/src/claim.js";
+import { buildProverInput, dkimKeySet, panelTreeFromAuditList } from "./zk-email/client/src/prover-input.js";
+import { poseidon as clientPoseidon } from "./zk-email/client/src/poseidon-wide.js";
+import { toJsonInput } from "./zk-email/circuits/scripts/inputs.js";
 import { WebCryptoKeyManager } from "./zk-email/client/src/webcrypto-key-manager.js";
 
 const DEFAULT_PANEL_ID = "ai-2026-q4";
@@ -1820,6 +1823,12 @@ async function startApp(m, manifestHash) {
   // proof needs a new claim and a new proof.
   function invalidateProof(reason) {
     proofEpoch++;
+    const card = $("#proof-status-card");
+    if (card.dataset.input === "pending") {
+      // A claim email's circuit input was being built for the old binding: it is dropped when it arrives.
+      card.dataset.input = "stale";
+      $("#proof-status-text").textContent = `${reason} Drop the claim email again for the ballot as it is set now.`;
+    }
     if (!proofVerdict) return;
     proofVerdict = null;
     $("#proof-status-card").dataset.proofStatus = "none";
@@ -2368,6 +2377,45 @@ async function startApp(m, manifestHash) {
     return dkimHashesPromise;
   }
 
+  // The published lists a ballot's circuit input is built from (client/src/prover-input.js): the audit list of every
+  // lane in the circuit, the DKIM key-hash list and the key snapshot, each pinned by SHA-256 in the manifest. Whole
+  // lists only: asking for one seat's path or one institution's key would tell the server who is about to vote. The
+  // rebuilt roots are compared with the manifest's when the input is built.
+  let materialsPromise = null;
+  function proverMaterials() {
+    const lists = LANES.filter((l) => l.in_circuit).map((l) => ({ title: l.title, ...m.seat_lists[l.seat_list] }));
+    const missing = [];
+    if (!CHAIN_CONNECTED) missing.push("a deployed PanelRegistry");
+    if (!PANEL_MERKLE_ROOT) missing.push("the panel root");
+    if (!DKIM_KEY_SET_ROOT) missing.push("the DKIM key-set root");
+    for (const l of lists) if (!l.audit_list || !l.audit_list.href) missing.push(`the audit list of the ${l.title} lane`);
+    if (!CFG.dkim_key_hashes || !CFG.dkim_key_hashes.href) missing.push("the DKIM key-hash list");
+    if (!CFG.dkim_key_snapshot || !CFG.dkim_key_snapshot.href) missing.push("the DKIM key snapshot");
+    if (missing.length) {
+      const err = new Error(`this panel has not published ${missing.join(", ")} yet`);
+      err.unpublished = true;
+      return Promise.reject(err);
+    }
+    if (!materialsPromise) {
+      materialsPromise = (async () => {
+        const [audits, keyHashes, keySnapshot] = await Promise.all([
+          Promise.all(lists.map((l) => fetchPinnedJson(l.audit_list.href, l.audit_list.sha256))),
+          dkimKeyHashes(),
+          fetchPinnedJson(CFG.dkim_key_snapshot.href, CFG.dkim_key_snapshot.sha256),
+        ]);
+        const entries = audits.flatMap((list, i) => {
+          if (!Array.isArray(list)) throw new Error(`the audit list of the ${lists[i].title} lane is not a JSON array`);
+          if (list.some((x) => !x || Number(x.coiFlag) !== lists[i].coi_flag)) throw new Error(`the audit list of the ${lists[i].title} lane holds a seat of another lane`);
+          return list;
+        });
+        await new Promise((r) => setTimeout(r, 0)); // let the status paint before the trees are hashed
+        return { panelTree: panelTreeFromAuditList(clientPoseidon, entries), keySet: dkimKeySet(clientPoseidon, { keyHashes, keySnapshot }) };
+      })();
+      materialsPromise.catch(() => (materialsPromise = null));
+    }
+    return materialsPromise;
+  }
+
   async function expectedSignals() {
     const limbs = getPubkeyLimbs(pubkeyHex);
     const dkimKeyIds = isAnonymous ? (DKIM_KEY_SET_ROOT ? [DKIM_KEY_SET_ROOT] : null) : await dkimKeyHashes().catch(() => null);
@@ -2429,7 +2477,9 @@ async function startApp(m, manifestHash) {
     $("#preview-bundle-btn").hidden = v.proof_status !== PROOF_STATUS.SIMULATED;
   }
 
-  function runWasmWorkerProver(methodLabel) {
+  // input: the circuit input of a claim email (prover-input.js), or null for the button, which has no email to prove
+  // from. A real input is never simulated: without artifacts the worker refuses it.
+  function runWasmWorkerProver(methodLabel, input = null) {
     const panel = $("#zk-worker-panel");
     const percentEl = $("#prover-percent");
     const fillEl = $("#prover-meter-fill");
@@ -2504,10 +2554,11 @@ async function startApp(m, manifestHash) {
         electionEpoch: ELECTION_EPOCH,
         isAnonymous,
         artifacts: PROVER_ARTIFACTS,
-        // The circuit input (inputs.js buildCircuitInput from the relay's DKIM-signed headers) needs the
-        // browser prover bundle and DKIM canonicaliser: a later slice. Without it the real path fails closed.
-        input: null,
-        allowSimulation: DEMO_MODE,
+        // The circuit input comes from a claim email (the .eml handler; later also the relay's stream). It holds
+        // the voter secret and the claim blinding, so it goes to this same-origin worker and nowhere else. Without
+        // one the real path fails closed.
+        input: input ? toJsonInput(input) : null,
+        allowSimulation: DEMO_MODE && !input,
       },
     });
   }
@@ -2520,20 +2571,26 @@ async function startApp(m, manifestHash) {
   };
   // A signed .eml (the received copy, which carries the server's DKIM-Signature): the DKIM canonicaliser
   // (zk-email/client/src/dkim-canonical.js) rebuilds the bytes the mail server signed, and the Subject is looked up
-  // among the claims shown in this tab. The file never leaves this browser. Turning it into a proof still needs
-  // the panel's published audit lists and DKIM key snapshot and the proving artifacts of the trusted setup, so
-  // nothing is proven here and sealing stays disabled.
+  // among the claims shown in this tab. For this ballot's claim the circuit input is then assembled here from the
+  // panel's published lists (client/src/prover-input.js) and, once the manifest pins the proving artifacts, proven by
+  // the worker and gated as always. The file, the input and the voter secret never leave this browser. Without the
+  // artifacts (no trusted setup yet) nothing is proven and sealing stays disabled.
   $("#eml-upload").onchange = async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     e.target.value = "";
     invalidateProof("A new proof was started.");
+    const epoch = proofEpoch;
     const card = $("#proof-status-card");
     card.style.display = "block";
     card.dataset.proofStatus = "failed";
+    delete card.dataset.input;
     $("#proof-nullifier").textContent = "none";
+    const say = (html) => ($("#proof-status-text").innerHTML = html);
+    const noSeal = "so nothing was proven and this cannot seal.";
     try {
-      const d = dkimSignedData(new Uint8Array(await file.arrayBuffer()));
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const d = dkimSignedData(bytes);
       const seat = seatOf(chosenLane);
       const fromDomain = String(d.fromAddress || "").split("@")[1] || "";
       const otherDomain = seat && seat.mail_domain && fromDomain.toLowerCase() !== seat.mail_domain ? ` It was not sent from your seat's domain (@${seat.mail_domain}).` : "";
@@ -2549,11 +2606,47 @@ async function startApp(m, manifestHash) {
       }[match];
       card.dataset.dkim = "parsed";
       card.dataset.claim = match;
-      $("#proof-status-text").innerHTML = `<b>DKIM signature read; no proof yet.</b> Signed by ${esc(d.dkim.domain)} (selector ${esc(d.dkim.selector)}, relaxed canonicalisation), From ${esc(d.fromAddress)}, Subject ${esc(d.subject || "none")}.${esc(otherDomain)}${esc(claimText)} Proving still needs the panel's published audit lists and DKIM key snapshot and the proving artifacts of the trusted setup, so nothing was proven and this cannot seal.`;
+      const found = `Signed by ${esc(d.dkim.domain)} (selector ${esc(d.dkim.selector)}, relaxed canonicalisation), From ${esc(d.fromAddress)}, Subject ${esc(d.subject || "none")}.${esc(otherDomain)}${esc(claimText)}`;
+      if (match !== "current") {
+        say(`<b>DKIM signature read; no proof yet.</b> ${found} An email proves only the ballot whose claim it carries, ${noSeal}`);
+      } else {
+        card.dataset.input = "pending";
+        say(`<b>DKIM signature read; no proof yet.</b> ${found} Building the circuit input in this browser from the panel's published lists...`);
+        await new Promise((r) => setTimeout(r, 30));
+        let built = null;
+        let failure = null;
+        try {
+          const { panelTree, keySet } = await proverMaterials();
+          const voterSecret = await enrolStore.loadVoterSecret(enrolScope).catch(() => null);
+          built = await buildProverInput(clientPoseidon, {
+            raw: bytes, claim: claim.claim, panelTree, keySet, voterSecret,
+            expected: { panelMerkleRoot: PANEL_MERKLE_ROOT, dkimKeySetRoot: DKIM_KEY_SET_ROOT },
+          });
+        } catch (err) {
+          failure = err;
+        }
+        // The lane, seat disclosure or key changed meanwhile (invalidateProof said so), or another email was
+        // dropped: this result belongs to the old claim and is dropped.
+        if (epoch !== proofEpoch) return;
+        if (failure) {
+          card.dataset.input = failure.unpublished ? "unavailable" : "refused";
+          say(`<b>DKIM signature read; no proof yet.</b> ${found} The circuit input cannot be built: ${esc(failure.message)}, ${noSeal}`);
+        } else if (PROVER_ARTIFACTS) {
+          card.dataset.input = "built";
+          runWasmWorkerProver(isAnonymous ? "zk-email" : "zk-email (.eml)", built.input);
+          return;
+        } else {
+          card.dataset.input = "built";
+          const where = isAnonymous
+            ? "Your seat was found by your From address in the published audit list (an anonymous ballot does not disclose it),"
+            : `Seat #${built.seatId} was found by your From address in the published audit list,`;
+          say(`<b>Circuit input built in this browser; no proof.</b> ${found} ${where} the key ${esc(built.domain)} (selector ${esc(built.selector)}) in the published key snapshot, the signature checked, and the panel and key-set roots equal the manifest's. This panel has no proving artifacts yet (the trusted setup has not been run), ${noSeal}`);
+        }
+      }
     } catch (err) {
       card.dataset.dkim = "refused";
       card.dataset.claim = "none";
-      $("#proof-status-text").innerHTML = `<b>No proof.</b> This email cannot be used: ${esc(err.message)}.`;
+      say(`<b>No proof.</b> This email cannot be used: ${esc(err.message)}.`);
     }
     updateCastState();
   };

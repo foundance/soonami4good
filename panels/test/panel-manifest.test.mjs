@@ -102,6 +102,7 @@ test("the manifest refuses data that would weaken privacy, uniqueness or the v1 
     [(m) => (m.config.relay_url = "http://relay.example.org"), /relay_url/],
     [(m) => (m.config.mail_domain = "rationalprocess.eth"), /ENS name/],
     [(m) => (m.config.artifacts.wasm_url = "build/c.wasm"), /set all of wasm_url/],
+    [(m) => (m.config.dkim_key_snapshot = { href: "panels/ai-2026-q4/dkim-keys.json", sha256: null }), /dkim_key_snapshot needs both href and sha256/],
     [(m) => (m.voters = []), /unknown top-level field voters/],
     [(m) => (m.questions[1].id = m.questions[0].id), /duplicated/],
     [(m) => (m.lanes[1].coi_flag = 0), /two lanes with coi_flag 0|coi_flag 1/],
