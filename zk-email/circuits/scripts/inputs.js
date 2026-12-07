@@ -1,5 +1,7 @@
 // Circuit input helpers for circom/email_ballot_verifier.circom.
 // Pure functions over BigInt/bytes; Poseidon is injected (circomlibjs buildPoseidon()).
+// No Node-only API (no Node buffers, no node: imports), so the browser prover can import this module as it is;
+// the signed header block comes from zk-email/client/src/dkim-canonical.js (one character per byte).
 // Design and threat model: zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md.
 
 export const PARAMS = Object.freeze({
@@ -50,8 +52,27 @@ export function toChunks(x, bits, count) {
   return out;
 }
 
+/** Big-endian bytes (a Uint8Array, a Node buffer or an array of 0..255) to a bigint. */
 export function bytesToBigInt(buf) {
-  return BigInt("0x" + Buffer.from(buf).toString("hex"));
+  let hex = "";
+  for (const b of buf) hex += b.toString(16).padStart(2, "0");
+  return BigInt("0x" + (hex || "0"));
+}
+
+/**
+ * Bytes of a string. "latin1": one byte per character (the signed header block is such a binary string; a
+ * character above 0xff is refused instead of being truncated). "utf8": UTF-8 (an address).
+ */
+export function stringBytes(s, encoding) {
+  if (encoding === "utf8") return [...new TextEncoder().encode(s)];
+  if (encoding !== "latin1") throw new Error("encoding must be latin1 or utf8");
+  const out = new Array(s.length);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c > 0xff) throw new Error("the signed header block must be one byte per character");
+    out[i] = c;
+  }
+  return out;
 }
 
 /** Matches PoseidonLarge(n, k) in @zk-email/circuits/utils/hash.circom. */
@@ -143,7 +164,7 @@ export function unenrolledNullifier(poseidon, { seatId, coiFlag, electionEpoch, 
 }
 
 export function fromAddrHash(poseidon, address) {
-  return F(poseidon, packBytes([...Buffer.from(address, "utf8")], PARAMS.maxEmailLength));
+  return F(poseidon, packBytes(stringBytes(address, "utf8"), PARAMS.maxEmailLength));
 }
 
 /** Panel leaf. idCommitment = 0 marks a seat that did not enrol (named ballots only). */
@@ -291,7 +312,7 @@ export function buildDkimKeyTree(poseidon, keyHashes, depth = PARAMS.dkimDepth) 
 
 /** Split an uncompressed P-256 public key (65 bytes, 0x04||X||Y) into 4 x 128-bit limbs (hi, lo). */
 export function voterPubkeyLimbs(uncompressed) {
-  const b = Buffer.from(uncompressed);
+  const b = uncompressed instanceof Uint8Array ? uncompressed : Uint8Array.from(uncompressed);
   if (b.length !== 65 || b[0] !== 4) throw new Error("expected 65-byte uncompressed P-256 key");
   const x = bytesToBigInt(b.subarray(1, 33));
   const y = bytesToBigInt(b.subarray(33, 65));
@@ -313,7 +334,7 @@ export function voterPubkeyLimbs(uncompressed) {
  * The returned object contains the voter secret: keep it in the browser, never send it to a server.
  */
 export function buildCircuitInput(poseidon, { signedHeaders, signature, modulus, fromAddress, seatId, voterSecret = null, panelTree, dkimTree, claim }) {
-  const bytes = [...Buffer.from(signedHeaders, "latin1")];
+  const bytes = stringBytes(signedHeaders, "latin1");
   const { padded, paddedLen } = sha256Pad(bytes, PARAMS.maxHeadersLength);
   const pubkey = toChunks(modulus, PARAMS.n, PARAMS.k);
 

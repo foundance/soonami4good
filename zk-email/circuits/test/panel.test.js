@@ -319,3 +319,20 @@ test("voter-secret backup code round-trips and catches typos", async () => {
   await assert.rejects(() => decodeBackupCode(typo), /checksum mismatch/);
   await assert.rejects(() => decodeBackupCode("svs1:abc"), /not a voter-secret backup code/);
 });
+
+test("inputs.js can run in the browser: no Buffer, no node: imports, and its byte helpers match Node's", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(new URL("../scripts/inputs.js", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /\bBuffer\b/, "the browser has no Buffer");
+  assert.doesNotMatch(src, /from "node:/, "no Node built-in imports");
+  const { stringBytes } = await import("../scripts/inputs.js");
+  const header = "from:Alice <alice@example.edu>\r\nsubject:SV-AI-2026-CLAIM:00ff\r\ndkim-signature:v=1; b=";
+  assert.deepEqual(stringBytes(header, "latin1"), [...Buffer.from(header, "latin1")]);
+  const umlaut = "j" + String.fromCharCode(0xfc) + "rgen@uni.example";
+  assert.deepEqual(stringBytes(umlaut, "utf8"), [...Buffer.from(umlaut, "utf8")]);
+  assert.deepEqual(stringBytes(umlaut, "latin1"), [...Buffer.from(umlaut, "latin1")]);
+  assert.throws(() => stringBytes(String.fromCharCode(0x100), "latin1"), /one byte per character/);
+  assert.equal(bytesToBigInt(Buffer.from("00ff10", "hex")), 0xff10n);
+  assert.equal(bytesToBigInt(new Uint8Array([1, 0])), 256n);
+  assert.equal(bytesToBigInt([]), 0n);
+});
