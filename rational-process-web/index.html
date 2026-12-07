@@ -305,6 +305,18 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
   .hv2-q{flex:0 0 78%;scroll-snap-align:start}
 }
 
+
+/* Voting app links and smart-contract addresses (filled from the #deployments JSON block below) */
+.app-links{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:26px}
+.deploy-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.deploy-table{width:100%;border-collapse:collapse;font-size:.92rem;min-width:560px}
+.deploy-table th,.deploy-table td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+.deploy-table tr:last-child td{border-bottom:0}
+.deploy-table th{font-family:var(--mono);font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);font-weight:500}
+.deploy-table td small{display:block;color:var(--soft);font-size:.8rem;margin-top:2px}
+.deploy-table .addr{font-family:var(--mono);font-size:.78rem;overflow-wrap:anywhere}
+.deploy-table .addr-empty{font-family:var(--mono);font-size:.76rem;color:var(--soft);border:1px dashed var(--line);border-radius:6px;padding:3px 8px;display:inline-block}
+.deploy-note{font-size:.9rem;color:var(--soft);margin-top:14px;max-width:74ch}
 </style>
 </head>
 <body>
@@ -318,8 +330,13 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
     </div>
     <nav class="top-actions" aria-label="Header actions">
       <div class="gh-links">
-        <a class="gh-link" href="https://github.com/foundance/soonami4good" target="_blank" rel="noopener noreferrer" aria-label="soonami4good voting app on GitHub" title="soonami4good — voting app codebase"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg><span>soonami4good</span></a>
-        <a class="gh-link" href="https://github.com/foundance/rationalprocess" target="_blank" rel="noopener noreferrer" aria-label="rationalprocess selection algorithm on GitHub" title="rationalprocess — scientific selection algorithm"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg><span>rationalprocess</span></a>
+        <a class="gh-link" href="https://github.com/foundance/soonami4good" target="_blank" rel="noopener noreferrer" aria-label="soonami4good voting app on GitHub" title="soonami4good: voting app codebase"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg><span>soonami4good</span></a>
+        <a class="gh-link" href="https://github.com/foundance/rationalprocess" target="_blank" rel="noopener noreferrer" aria-label="rationalprocess selection algorithm on GitHub" title="rationalprocess: scientific selection algorithm"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg><span>rationalprocess</span></a>
+      </div>
+      <div class="gh-links">
+        <a class="gh-link" href="./app/?panel=ai-2026-q4">Voting app</a>
+        <a class="gh-link" href="./app/?panel=ai-2026-q4&amp;view=results">Live results</a>
+        <a class="gh-link" href="#contracts">Contracts</a>
       </div>
       <a class="btn sm" href="#take-part">Submit a question</a>
     </nav>
@@ -336,6 +353,7 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
         <div class="ctarow">
           <div class="cta-btns">
             <a class="btn" href="#take-part">Submit your question</a>
+            <a class="btn ghost" href="./app/?panel=ai-2026-q4">Launch the voting app</a>
             <a class="btn ghost" href="#cta-meeting">Get involved</a>
           </div>
           <span class="ctanote">One sentence. Thirty seconds. No sign-up.</span>
@@ -586,6 +604,99 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
   </div>
 </section>
 
+<section class="band sunk" id="contracts">
+  <div class="wrap">
+    <div class="sechead">
+      <p class="secnum">On-chain · Voting app and contracts</p>
+      <h2 class="disp">Vote in the app. Check the contracts.</h2>
+      <p class="lede">Sign in, vote, seal and cast in the voting app, then follow the live results by academics, think tanks and the public. The contracts that store the ballots are listed here once they are deployed, with a link to check each one yourself.</p>
+    </div>
+    <nav class="app-links" aria-label="Voting app">
+      <a class="btn" href="./app/?panel=ai-2026-q4">Sign in and vote</a>
+      <a class="btn ghost" href="./app/?panel=ai-2026-q4&amp;view=results">Live results</a>
+      <a class="btn ghost" href="./app/?panel=ai-2026-q4&amp;view=enrol">Enrol for anonymous voting</a>
+    </nav>
+    <div class="deploy-wrap">
+      <table class="deploy-table" id="deployment-table">
+        <caption class="sr-only" style="position:absolute;left:-9999px">Smart-contract deployment addresses</caption>
+        <thead>
+          <tr><th scope="col">Contract</th><th scope="col">Sepolia testnet</th><th scope="col">Ethereum mainnet</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>PanelRegistry</b><small>The ballot box: checks each proof and the voter's signature, one ballot per voter and lane.</small></td>
+            <td data-network="sepolia" data-contract="panel_registry"><span class="addr-empty">Not yet deployed</span></td>
+            <td data-network="mainnet" data-contract="panel_registry"><span class="addr-empty">Reserved: not deployed</span></td>
+          </tr>
+          <tr>
+            <td><b>Groth16Verifier</b><small>Exported from the trusted-setup ceremony (not run yet).</small></td>
+            <td data-network="sepolia" data-contract="groth16_verifier"><span class="addr-empty">Not yet deployed</span></td>
+            <td data-network="mainnet" data-contract="groth16_verifier"><span class="addr-empty">Reserved: not deployed</span></td>
+          </tr>
+          <tr>
+            <td><b>DAO vault (Safe)</b><small>Pays the gas of sponsored ballots (invited academics and think tanks) in batches.</small></td>
+            <td data-network="sepolia" data-contract="dao_vault"><span class="addr-empty">Not yet deployed</span></td>
+            <td data-network="mainnet" data-contract="dao_vault"><span class="addr-empty">Reserved: not deployed</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="deploy-note">Nothing has been deployed to Sepolia or to mainnet yet, so no address is shown. Until then the voting app runs a demo panel and cannot submit a ballot on-chain. When a contract is deployed, its address appears here with a link to the block explorer, where anyone can check the code and every ballot.</p>
+  </div>
+</section>
+<script type="application/json" id="deployments">
+{
+  "note": "Smart-contract addresses of the Scientific Vote. Fill an address only after the contract is deployed and verified on the block explorer; null means not deployed. Nothing is deployed yet.",
+  "networks": {
+    "sepolia": {
+      "label": "Sepolia testnet",
+      "chain_id": 11155111,
+      "explorer": "https://sepolia.etherscan.io/address/",
+      "contracts": {
+        "panel_registry": null,
+        "groth16_verifier": null,
+        "dao_vault": null
+      }
+    },
+    "mainnet": {
+      "label": "Ethereum mainnet",
+      "chain_id": 1,
+      "explorer": "https://etherscan.io/address/",
+      "contracts": {
+        "panel_registry": null,
+        "groth16_verifier": null,
+        "dao_vault": null
+      }
+    }
+  }
+}
+</script>
+<script>
+(function () {
+  "use strict";
+  // Shows a deployed address with a link to its block explorer. A null address keeps the
+  // "not deployed" placeholder written in the page, so nothing that looks deployed is ever invented.
+  try {
+    var data = JSON.parse(document.getElementById("deployments").textContent);
+    var cells = document.querySelectorAll("#deployment-table td[data-network]");
+    for (var i = 0; i < cells.length; i++) {
+      var cell = cells[i];
+      var net = data.networks[cell.getAttribute("data-network")];
+      var addr = net && net.contracts[cell.getAttribute("data-contract")];
+      if (!addr || !/^0x[0-9a-fA-F]{40}$/.test(addr)) continue;
+      var a = document.createElement("a");
+      a.className = "addr";
+      a.href = net.explorer + addr;
+      a.rel = "noopener noreferrer";
+      a.target = "_blank";
+      a.textContent = addr;
+      cell.textContent = "";
+      cell.appendChild(a);
+    }
+  } catch (e) { /* keep the placeholders */ }
+}());
+</script>
+
 <section class="band dark" id="take-part">
   <div class="wrap">
     <div class="sechead">
@@ -627,6 +738,13 @@ Name (optional, published only if you give it):</div>
     <div class="foot-oss">
       <span class="foot-oss-label">Open source</span>
       <div class="oss-grid">
+        <a class="oss-card" href="./app/?panel=ai-2026-q4">
+          <span class="oss-meta">
+            <span class="oss-name">Voting app</span>
+            <span class="oss-desc">Sign in, vote, seal and cast; live results</span>
+          </span>
+          <span class="oss-ext" aria-hidden="true">↗</span>
+        </a>
         <a class="oss-card" href="https://github.com/foundance/soonami4good" target="_blank" rel="noopener noreferrer">
           <span class="oss-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg></span>
           <span class="oss-meta">
@@ -645,7 +763,7 @@ Name (optional, published only if you give it):</div>
         </a>
       </div>
     </div>
-    <p class="foot-meta">Public note: This site is a fully static, self-contained page ,  no external requests, no cookies, and no tracking. Served over IPFS for open, verifiable access.</p>
+    <p class="foot-meta">Public note: This site is a fully static, self-contained page: no external requests, no cookies, and no tracking. Links to the voting app, the contracts' block explorer and the repositories are plain navigation. Served over IPFS for open, verifiable access.</p>
   </div>
 </footer>
 
@@ -736,7 +854,7 @@ Name (optional, published only if you give it):</div>
     <p class="hv2-note">Examples only. The ballot is built from the questions you submit.</p>
     <div class="hv2-cta">
       <a class="btn" href="#take-part">Submit your question</a>
-      <a class="btn ghost" href="./app/">Launch the voting app</a>
+      <a class="btn ghost" href="./app/?panel=ai-2026-q4">Launch the voting app</a>
       <a class="btn ghost" href="https://github.com/foundance/soonami4good" target="_blank" rel="noopener noreferrer">Explore the ZK-circuit</a>
     </div>
     <div class="hv2-foot">

@@ -31,11 +31,13 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run test:fast
-      - name: zk-email tests (worker, client, proof gate, enrolment, prover worker, relay client)
+      - name: zk-email tests (worker, client, proof gate, enrolment, prover worker, relay client, cast submission, results, KYC hook, vault batch)
         working-directory: zk-email
         run: npm test
-      - name: Panel manifests (schema, validator, example, invitation codes)
+      - name: Panel manifests (schema, validator, example, gas policy, invitation codes)
         run: npm run test:panels
+      - name: Website (navigation to the voting app, contract address slots)
+        run: npm run test:web
 
   contracts:
     name: Contracts (forge test)
@@ -63,7 +65,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: App browser tests (headless Chrome; sign-in against the real relay with a virtual passkey)
+      - name: App browser tests (headless Chrome; passkey and Google sign-in against the real relay, cast queue and live results)
         env:
           REQUIRE_BROWSER: "1"
           REQUIRE_RELAY: "1"

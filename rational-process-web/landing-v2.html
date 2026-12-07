@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>The Rational Process · 42 — Zero-knowledge voting</title>
+<title>The Rational Process · 42: Zero-knowledge voting</title>
 <meta name="description" content="Verifiable privacy, absolute rationality. Five contested questions, 300 panel seats, one ballot per seat, and a zero-knowledge proof anyone can check. Launch the voting app, explore the circuit, or submit a question.">
 <meta property="og:title" content="The Rational Process · 42">
 <meta property="og:description" content="Verifiable privacy. Absolute rationality. Vote with a zero-knowledge proof, verify the circuit yourself, or submit the question that matters.">
@@ -317,6 +317,18 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
 .split .card li::before{content:"";position:absolute;left:0;top:.6em;width:8px;height:2px;background:var(--accent)}
 .src{font-family:var(--mono);font-size:.8rem;color:var(--accent);word-break:break-all}
 .hero-meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#7A9490}
+
+/* Voting app links and smart-contract addresses (filled from the #deployments JSON block below) */
+.app-links{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:26px}
+.deploy-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.deploy-table{width:100%;border-collapse:collapse;font-size:.92rem;min-width:560px}
+.deploy-table th,.deploy-table td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+.deploy-table tr:last-child td{border-bottom:0}
+.deploy-table th{font-family:var(--mono);font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);font-weight:500}
+.deploy-table td small{display:block;color:var(--soft);font-size:.8rem;margin-top:2px}
+.deploy-table .addr{font-family:var(--mono);font-size:.78rem;overflow-wrap:anywhere}
+.deploy-table .addr-empty{font-family:var(--mono);font-size:.76rem;color:var(--soft);border:1px dashed var(--line);border-radius:6px;padding:3px 8px;display:inline-block}
+.deploy-note{font-size:.9rem;color:var(--soft);margin-top:14px;max-width:74ch}
 </style>
 </head>
 <body>
@@ -329,7 +341,9 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
     </div>
     <nav class="top-actions" aria-label="Main">
       <div class="gh-links">
-        <a class="gh-link" href="./app/">Voting app</a>
+        <a class="gh-link" href="./app/?panel=ai-2026-q4">Voting app</a>
+        <a class="gh-link" href="./app/?panel=ai-2026-q4&amp;view=results">Live results</a>
+        <a class="gh-link" href="#contracts">Contracts</a>
         <a class="gh-link" href="https://github.com/foundance/soonami4good" target="_blank" rel="noopener noreferrer">ZK-circuit</a>
       </div>
       <a class="btn sm" href="#take-part">Submit a question</a>
@@ -367,7 +381,7 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
     <p class="hv2-note">Examples only. The ballot is built from the questions you submit.</p>
     <div class="hv2-cta">
       <a class="btn" href="#take-part">Submit your question</a>
-      <a class="btn ghost" href="./app/">Launch the voting app</a>
+      <a class="btn ghost" href="./app/?panel=ai-2026-q4">Launch the voting app</a>
       <a class="btn ghost" href="https://github.com/foundance/soonami4good" target="_blank" rel="noopener noreferrer">Explore the ZK-circuit</a>
     </div>
     <div class="hv2-foot">
@@ -389,7 +403,7 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
         <span class="tag">Vote</span>
         <h3>Cast your ballot</h3>
         <p>Holders of a panel seat prove their seat with a zero-knowledge proof and cast exactly one ballot in the voting app.</p>
-        <div class="cta-row"><a class="btn sm" href="./app/">Launch the voting app</a></div>
+        <div class="cta-row"><a class="btn sm" href="./app/?panel=ai-2026-q4">Launch the voting app</a> <a class="btn sm ghost" href="./app/?panel=ai-2026-q4&amp;view=results">Live results</a></div>
       </div>
       <div class="card">
         <span class="tag">Verify</span>
@@ -571,6 +585,99 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
   </div>
 </section>
 
+<section class="band sunk" id="contracts">
+  <div class="wrap">
+    <div class="sechead">
+      <p class="secnum">On-chain · Voting app and contracts</p>
+      <h2 class="disp">Vote in the app. Check the contracts.</h2>
+      <p class="lede">Sign in, vote, seal and cast in the voting app, then follow the live results by academics, think tanks and the public. The contracts that store the ballots are listed here once they are deployed, with a link to check each one yourself.</p>
+    </div>
+    <nav class="app-links" aria-label="Voting app">
+      <a class="btn" href="./app/?panel=ai-2026-q4">Sign in and vote</a>
+      <a class="btn ghost" href="./app/?panel=ai-2026-q4&amp;view=results">Live results</a>
+      <a class="btn ghost" href="./app/?panel=ai-2026-q4&amp;view=enrol">Enrol for anonymous voting</a>
+    </nav>
+    <div class="deploy-wrap">
+      <table class="deploy-table" id="deployment-table">
+        <caption class="sr-only" style="position:absolute;left:-9999px">Smart-contract deployment addresses</caption>
+        <thead>
+          <tr><th scope="col">Contract</th><th scope="col">Sepolia testnet</th><th scope="col">Ethereum mainnet</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>PanelRegistry</b><small>The ballot box: checks each proof and the voter's signature, one ballot per voter and lane.</small></td>
+            <td data-network="sepolia" data-contract="panel_registry"><span class="addr-empty">Not yet deployed</span></td>
+            <td data-network="mainnet" data-contract="panel_registry"><span class="addr-empty">Reserved: not deployed</span></td>
+          </tr>
+          <tr>
+            <td><b>Groth16Verifier</b><small>Exported from the trusted-setup ceremony (not run yet).</small></td>
+            <td data-network="sepolia" data-contract="groth16_verifier"><span class="addr-empty">Not yet deployed</span></td>
+            <td data-network="mainnet" data-contract="groth16_verifier"><span class="addr-empty">Reserved: not deployed</span></td>
+          </tr>
+          <tr>
+            <td><b>DAO vault (Safe)</b><small>Pays the gas of sponsored ballots (invited academics and think tanks) in batches.</small></td>
+            <td data-network="sepolia" data-contract="dao_vault"><span class="addr-empty">Not yet deployed</span></td>
+            <td data-network="mainnet" data-contract="dao_vault"><span class="addr-empty">Reserved: not deployed</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="deploy-note">Nothing has been deployed to Sepolia or to mainnet yet, so no address is shown. Until then the voting app runs a demo panel and cannot submit a ballot on-chain. When a contract is deployed, its address appears here with a link to the block explorer, where anyone can check the code and every ballot.</p>
+  </div>
+</section>
+<script type="application/json" id="deployments">
+{
+  "note": "Smart-contract addresses of the Scientific Vote. Fill an address only after the contract is deployed and verified on the block explorer; null means not deployed. Nothing is deployed yet.",
+  "networks": {
+    "sepolia": {
+      "label": "Sepolia testnet",
+      "chain_id": 11155111,
+      "explorer": "https://sepolia.etherscan.io/address/",
+      "contracts": {
+        "panel_registry": null,
+        "groth16_verifier": null,
+        "dao_vault": null
+      }
+    },
+    "mainnet": {
+      "label": "Ethereum mainnet",
+      "chain_id": 1,
+      "explorer": "https://etherscan.io/address/",
+      "contracts": {
+        "panel_registry": null,
+        "groth16_verifier": null,
+        "dao_vault": null
+      }
+    }
+  }
+}
+</script>
+<script>
+(function () {
+  "use strict";
+  // Shows a deployed address with a link to its block explorer. A null address keeps the
+  // "not deployed" placeholder written in the page, so nothing that looks deployed is ever invented.
+  try {
+    var data = JSON.parse(document.getElementById("deployments").textContent);
+    var cells = document.querySelectorAll("#deployment-table td[data-network]");
+    for (var i = 0; i < cells.length; i++) {
+      var cell = cells[i];
+      var net = data.networks[cell.getAttribute("data-network")];
+      var addr = net && net.contracts[cell.getAttribute("data-contract")];
+      if (!addr || !/^0x[0-9a-fA-F]{40}$/.test(addr)) continue;
+      var a = document.createElement("a");
+      a.className = "addr";
+      a.href = net.explorer + addr;
+      a.rel = "noopener noreferrer";
+      a.target = "_blank";
+      a.textContent = addr;
+      cell.textContent = "";
+      cell.appendChild(a);
+    }
+  } catch (e) { /* keep the placeholders */ }
+}());
+</script>
+
 <section class="band dark" id="take-part">
   <div class="wrap">
     <div class="sechead">
@@ -599,7 +706,7 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
     <div class="foot-oss">
       <span class="foot-oss-label">Open source</span>
       <div class="oss-grid">
-        <a class="oss-card" href="./app/">
+        <a class="oss-card" href="./app/?panel=ai-2026-q4">
           <span class="oss-meta">
             <span class="oss-name">Voting app</span>
             <span class="oss-desc">Scientific Vote in the browser</span>
@@ -622,7 +729,7 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
         </a>
       </div>
     </div>
-    <p class="foot-meta">Public note: this page makes no tracking requests and sets no cookies. Links to the voting app and repositories are plain navigation.</p>
+    <p class="foot-meta">Public note: this page makes no tracking requests and sets no cookies. Links to the voting app, the contracts' block explorer and the repositories are plain navigation.</p>
   </div>
 </footer>
 

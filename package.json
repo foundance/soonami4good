@@ -8,8 +8,9 @@
   },
   "scripts": {
     "serve": "node scripts/serve-app.mjs",
-    "test": "npm run test:panels && npm run test:app",
+    "test": "npm run test:panels && npm run test:web && npm run test:app",
     "test:panels": "node panels/validate-manifests.mjs && node --test panels/test/panel-manifest.test.mjs",
+    "test:web": "node --test tests/web/rational-process-web.test.mjs",
     "test:app": "node --test --test-concurrency=1 tests/app/app.browser.test.mjs tests/app/app-relay.browser.test.mjs tests/app/app-google.browser.test.mjs"
   }
 }
