@@ -46,7 +46,10 @@ export function splitHeaderFields(raw) {
   const end = text.indexOf(CRLF + CRLF);
   const block = end >= 0 ? text.slice(0, end + 2) : text.endsWith(CRLF) ? text : text + CRLF;
   const fields = [];
-  for (const line of block.split(CRLF).slice(0, -1)) {
+  const lines = block.split(CRLF).slice(0, -1);
+  // An mbox export starts with a "From sender date" separator line, which is not a header field.
+  if (lines.length && /^From [^:]*\S/.test(lines[0]) && !/^From[ \t]*:/.test(lines[0])) lines.shift();
+  for (const line of lines) {
     if (line === "") break;
     if (/^[ \t]/.test(line)) {
       if (!fields.length) throw new Error("the header block starts with a continuation line");

@@ -55,6 +55,9 @@ test("RFC 8463 A.3: the rsa-sha256 signature verifies over the canonicalised hea
   // Any change to a signed header breaks the signature.
   const tampered = new TextDecoder().decode(RFC_MESSAGE).replace("Subject: Is dinner ready?", "Subject: Is lunch ready?");
   assert.equal(await verifyDkimSignature(dkimSignedData(tampered), key), false);
+  // An mbox export adds a "From sender date" separator line first; it is not a header field.
+  const mbox = ["From joe@football.example.com Fri Jul 11 21:00:37 2003", new TextDecoder().decode(RFC_MESSAGE)].join(String.fromCharCode(13, 10));
+  assert.equal(await verifyDkimSignature(dkimSignedData(mbox), key), true);
   // Unsigned headers can change freely (a relay or the receiving server adds some).
   const relayed = "Received: from mx.example (mx.example [192.0.2.1])\r\n\tby verify.example.org; Mon, 7 Dec 2026 10:00:00 +0000\r\n" + new TextDecoder().decode(RFC_MESSAGE);
   assert.equal(await verifyDkimSignature(dkimSignedData(relayed), key), true);
