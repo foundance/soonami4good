@@ -273,3 +273,24 @@ test("results are public and honestly labelled without a relay: groups by role, 
   assert.match(await page.text('#cast-checklist [data-check="gas"] .detail'), /^The public pays its own gas/);
   assert.deepEqual(page.errors, []);
 });
+
+test("a dropped signed .eml is canonicalised in the browser and reported, but nothing is proven and nothing can seal", async (t) => {
+  if (skip) return t.skip(skip);
+  await open("?panel=ai-2026-q4&role=sci&seat=1");
+  await page.click("#btn-local-preview");
+  await page.click('.step[data-go="step3"]');
+  // RFC 8463's signed example message (zk-email/tests/fixtures), as a mail client would save it.
+  const eml = path.join(REPO_ROOT, "zk-email", "tests", "fixtures", "rfc8463-signed-message.eml");
+  const { root } = await page.send("DOM.getDocument", { depth: -1, pierce: true });
+  const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#eml-upload" });
+  await page.send("DOM.setFileInputFiles", { nodeId, files: [eml] });
+  await page.waitFor(`document.querySelector("#proof-status-card").dataset.dkim`, { what: "DKIM read" });
+  assert.equal(await page.eval(`document.querySelector("#proof-status-card").dataset.dkim`), "parsed");
+  const status = await page.text("#proof-status-text");
+  assert.match(status, /DKIM signature read; no proof yet\. Signed by football\.example\.com \(selector test, relaxed canonicalisation\), From joe@football\.example\.com, Subject Is dinner ready\?/);
+  assert.match(status, /not sent from your seat's domain \(@uni-a\.example\.org\)/);
+  assert.match(status, /nothing was proven and this cannot seal/);
+  assert.equal(await page.eval(`document.querySelector('#cast-checklist [data-check="proof"]').dataset.ok`), "false");
+  assert.equal(await page.eval(`document.querySelector("#cast-vote-btn").disabled`), true);
+  assert.deepEqual(page.errors, []);
+});

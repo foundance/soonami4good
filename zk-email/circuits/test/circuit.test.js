@@ -31,6 +31,7 @@ import {
   enrollSubject, enrolledNullifier, identityCommitment, leafHash, newClaimBlinding, newVoterSecret, panelLeafIndex,
   toJsonInput, unenrolledNullifier, voterPubkeyLimbs, toChunks, F, PARAMS, TAGS,
 } from "../scripts/inputs.js";
+import { dkimSignedData, verifyDkimSignature } from "../../client/src/dkim-canonical.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = path.join(root, "circom", "email_ballot_verifier.circom");
@@ -441,6 +442,52 @@ test("rejects: an enrolment email presented as a ballot claim", opts, async () =
   const fx = await fixture();
   const subject = enrollSubject(identityCommitment(fx.poseidon, fx.voters.alice.secret));
   await rejectsAt(makeInput(fx, "alice", { subject }).input, AT.prefix);
+});
+
+test("a raw signed email as a mail server sends it, canonicalised in the browser, satisfies the circuit", opts, async () => {
+  // The real proof path: the relay forwards the claim email's headers verbatim (transport headers, folding,
+  // mixed case, whitespace around colons, extra signed headers); client/src/dkim-canonical.js rebuilds the
+  // signed bytes; inputs.js builds the circuit input from them. Canonicalisation itself is checked against
+  // RFC 8463's published signature in zk-email/tests/dkim_canonical_test.js.
+  const fx = await fixture();
+  const v = fx.voters.alice;
+  const claim = { voterPubkey: newVoterKey(), publicSeatId: 0n, coiFlag: 0n, ...SCOPE, blinding: newClaimBlinding() };
+  const subject = claimSubject(fx.poseidon, claim);
+  const unsigned = [
+    "Received: from mail.example.edu (mail.example.edu [192.0.2.10])",
+    "\tby mx.verify.example.org with ESMTPS id 4abc; Mon, 7 Dec 2026 10:00:01 +0000",
+    "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.edu;",
+    " s=sel; t=1765101601; h=From:To:Subject:Date:Message-ID;",
+    " bh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=; b=",
+    "From:   Alice  Example <alice@example.edu>",
+    "To: verify-00112233445566778899aabbccddeeff@verify.example.org",
+    `SUBJECT :  ${subject}`,
+    "Date: Mon, 7 Dec 2026 10:00:00 +0000",
+    "Message-ID: <claim-1@example.edu>",
+    "MIME-Version: 1.0",
+    "",
+    "",
+  ].join("\r\n");
+  // Sign the way a DKIM signer does: canonical bytes with an empty b=, then insert the folded signature.
+  const { signedHeaders } = dkimSignedData(unsigned);
+  const b64 = crypto.sign("sha256", Buffer.from(signedHeaders, "latin1"), v.key.privateKey).toString("base64");
+  const raw = unsigned.replace("; b=\r\n", `; b=${b64.slice(0, 60)}\r\n\t${b64.slice(60, 180)}\r\n ${b64.slice(180)}\r\n`);
+
+  const parsed = dkimSignedData(raw);
+  assert.equal(parsed.signedHeaders, signedHeaders, "the signature value never enters the signed bytes");
+  assert.equal(await verifyDkimSignature(parsed, { modulus: v.key.modulus }), true, "checked in the browser before proving");
+  assert.equal(parsed.fromAddress, v.address);
+  assert.equal(parsed.subject, subject);
+  assert.ok(!parsed.signedHeaders.includes("received:") && !parsed.signedHeaders.includes("mime-version:"), "only the h= headers are signed");
+
+  const input = buildCircuitInput(fx.poseidon, {
+    signedHeaders: parsed.signedHeaders, signature: parsed.signatureBigInt, modulus: v.key.modulus, fromAddress: parsed.fromAddress,
+    seatId: v.seatId, voterSecret: v.secret, panelTree: fx.panel, dkimTree: fx.dkimTree, claim,
+  });
+  const pub = await publicSignals(input);
+  assert.equal(pub[0], enrolledNullifier(fx.poseidon, { voterSecret: v.secret, coiFlag: 0n, ...SCOPE }));
+  assert.equal(pub[2], fx.dkimTree.root, "anonymous: only the key-set root");
+  assert.deepEqual(pub.slice(3, 8), [...claim.voterPubkey, 0n]);
 });
 
 test("sanity: tree depths, seat range and constraint markers match the circuit source", () => {

@@ -1515,6 +1515,7 @@ import { OAUTH_RETURN_PARAMS, RelayAccount, RelayError, saveGooglePending, takeG
 import { castFromBundle, CastQueue, CastQueueError, confirmOnChain, describeReceipt, RECEIPT, submitSelfPaid, waitForReceipt } from "./zk-email/client/src/cast-submission.js";
 import { boardCounts, resultGroups, SOURCE, sourceLabel, tallyBallots, WEIGHT_MULT } from "./zk-email/client/src/results-tally.js";
 import { kycCheckpoint } from "./zk-email/client/src/kyc-hook.js";
+import { dkimSignedData } from "./zk-email/client/src/dkim-canonical.js";
 import { WebCryptoKeyManager } from "./zk-email/client/src/webcrypto-key-manager.js";
 
 const DEFAULT_PANEL_ID = "ai-2026-q4";
@@ -2496,13 +2497,31 @@ async function startApp(m, manifestHash) {
     invalidateProof("A new proof was started.");
     await completeVerification("personhood-demo", null, proofEpoch);
   };
-  $("#eml-upload").onchange = (e) => {
-    if (!(e.target.files && e.target.files[0])) return;
+  // A signed .eml (the received copy, which carries the server's DKIM-Signature): the DKIM canonicaliser
+  // (zk-email/client/src/dkim-canonical.js) rebuilds the bytes the mail server signed and reports what it found.
+  // The file never leaves this browser. Turning those bytes into a proof still needs the browser input builder and
+  // the proving artifacts of the trusted setup, so nothing is proven here and sealing stays disabled.
+  $("#eml-upload").onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
     e.target.value = "";
     invalidateProof("A new proof was started.");
-    $("#proof-status-card").style.display = "block";
-    $("#proof-status-card").dataset.proofStatus = "failed";
-    $("#proof-status-text").innerHTML = "<b>No proof.</b> Reading a signed .eml needs the DKIM canonicaliser and the browser prover bundle, a later slice. Nothing was read from the file and nothing was proven.";
+    const card = $("#proof-status-card");
+    card.style.display = "block";
+    card.dataset.proofStatus = "failed";
+    $("#proof-nullifier").textContent = "none";
+    try {
+      const d = dkimSignedData(new Uint8Array(await file.arrayBuffer()));
+      const seat = seatOf(chosenLane);
+      const fromDomain = String(d.fromAddress || "").split("@")[1] || "";
+      const otherDomain = seat && seat.mail_domain && fromDomain.toLowerCase() !== seat.mail_domain ? ` It was not sent from your seat's domain (@${seat.mail_domain}).` : "";
+      card.dataset.dkim = "parsed";
+      $("#proof-status-text").innerHTML = `<b>DKIM signature read; no proof yet.</b> Signed by ${esc(d.dkim.domain)} (selector ${esc(d.dkim.selector)}, relaxed canonicalisation), From ${esc(d.fromAddress)}, Subject ${esc(d.subject || "none")}.${esc(otherDomain)} Proving still needs the browser input builder and the proving artifacts of the trusted setup, so nothing was proven and this cannot seal.`;
+    } catch (err) {
+      card.dataset.dkim = "refused";
+      $("#proof-status-text").innerHTML = `<b>No proof.</b> This email cannot be used: ${esc(err.message)}.`;
+    }
+    updateCastState();
   };
 
   // ---- 10. Seal & cast: authenticated session + invitation weight left + locally verified proof --------

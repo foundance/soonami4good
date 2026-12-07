@@ -4,7 +4,7 @@
   "description": "ZK-Email Ballot Box for the 2026 AI Scientific Vote",
   "type": "module",
   "scripts": {
-    "test": "node tests/worker_test.js && node tests/integration_test.js && node tests/ballot_box_anonymity_test.js && node tests/deployment_engine_test.js && node tests/proof_gate_test.js && node tests/enrolment_test.js && node tests/prover_worker_test.js && node tests/relay_account_test.js && node tests/cast_submission_test.js && node tests/results_tally_test.js && node tests/kyc_hook_test.js && node tests/vault_batch_test.js",
+    "test": "node tests/worker_test.js && node tests/integration_test.js && node tests/ballot_box_anonymity_test.js && node tests/deployment_engine_test.js && node tests/proof_gate_test.js && node tests/enrolment_test.js && node tests/prover_worker_test.js && node tests/relay_account_test.js && node tests/cast_submission_test.js && node tests/results_tally_test.js && node tests/kyc_hook_test.js && node tests/vault_batch_test.js && node tests/dkim_canonical_test.js",
     "test:worker": "node tests/worker_test.js",
     "test:integration": "node tests/integration_test.js",
     "test:ballot-box": "node tests/ballot_box_anonymity_test.js",
@@ -17,6 +17,7 @@
     "test:results-tally": "node tests/results_tally_test.js",
     "test:kyc-hook": "node tests/kyc_hook_test.js",
     "test:vault-batch": "node tests/vault_batch_test.js",
+    "test:dkim-canonical": "node tests/dkim_canonical_test.js",
     "vault:export": "node vault/vault-batch.mjs export",
     "vault:report": "node vault/vault-batch.mjs report",
     "deploy": "node deployment/scripts/deploy-all.js",

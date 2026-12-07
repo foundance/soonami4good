@@ -64,7 +64,12 @@ Source of truth: [`relayer/src/main.rs`](../relayer/src/main.rs) (`cargo test` r
 * Env: `WORKER_SECRET` (required), `BIND_ADDR` (default `0.0.0.0:8088`), `CORS_ALLOWED_ORIGINS`
   (comma-separated; unset = any origin for GET only). Terminate TLS in front (e.g. `https://relay.soonami.io`).
 * Headers are forwarded verbatim. DKIM canonicalisation happens in the browser input generator,
-  because a server-side re-canonicalisation would break the signature.
+  because a server-side re-canonicalisation would break the signature. The canonicaliser is
+  `zk-email/client/src/dkim-canonical.js` (2026-12-07): it rebuilds the exact signed bytes (relaxed header
+  canonicalisation, h= fields bottom-up, the DKIM-Signature with an empty b= and no trailing CRLF), checks the
+  RSA signature with WebCrypto, and refuses rsa-sha1 and "simple" header canonicalisation (the circuit reads
+  relaxed only). Tests: RFC 8463's published signature (`zk-email/tests/dkim_canonical_test.js`) and a
+  witness-level test against the compiled circuit (`circuits/test/circuit.test.js`).
 
 ---
 
