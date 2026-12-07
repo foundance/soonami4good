@@ -648,6 +648,15 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
 .cast-checklist li{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:start;font-size:.86rem;color:var(--ink-soft)}
 .cast-checklist li .state{font-family:var(--mono);font-weight:700;color:var(--flag)}
 .cast-checklist li[data-ok="true"] .state{color:var(--accent)}
+.cast-checklist li[data-ok="info"] .state{color:var(--muted)}
+.auth-btn[disabled]{opacity:.55;cursor:not-allowed;transform:none}
+.auth-btn[disabled]:hover{border-color:var(--line-firm);background:var(--surface)}
+.recovery-warn{color:var(--flag)}
+.submission-box{display:grid;gap:10px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--surface)}
+.submission-box[data-pending="true"]{border-color:var(--flag)}
+.pr-source{font-size:.82rem;border-radius:10px;padding:11px 16px;border:1px solid var(--line)}
+.pr-source[data-source="local"]{background:var(--flag-faint)}
+.pr-source[data-source="board"],.pr-source[data-source="chain"]{background:var(--accent-faint)}
 .cast-checklist li b{color:var(--ink)}
 .preview-banner{background:var(--flag-faint);border:2px dashed var(--flag);border-radius:10px;padding:12px 16px;font-weight:600;color:var(--flag);font-size:.9rem}
 .receipt-empty{font-size:.92rem;color:var(--ink-soft)}
@@ -744,6 +753,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
 
               <div class="callout">
                 <b>How your privacy holds up:</b> Signing in opens an account session on the relay. It does not tell the relay which seat or lane you hold, and your ballot, voter secret, seat and nullifier are never stored under your account. Your ballot key is generated in this browser for each lane, kept in memory and cannot be exported.
+                <span style="display:block;margin-top:6px">With Google, the relay asks Google only for an account number (scope <code>openid</code>): no email address, name, photo or institution. It stores a keyed hash of that number, so the same profile opens on any device, and Google never learns your seat or your ballot.</span>
               </div>
 
               <div class="callout">
@@ -757,10 +767,21 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
               <div>
                 <p class="eyebrow">Account</p>
                 <h3 style="font-family:var(--display);font-size:1.35rem;margin-top:2px">Sign in to vote</h3>
-                <p style="font-size:.83rem;color:var(--ink-soft);margin-top:4px">Sign-in is required. Use a passkey (Face ID, Touch ID, Windows Hello or a security key): no password and no email address.</p>
+                <p style="font-size:.83rem;color:var(--ink-soft);margin-top:4px">Sign-in is required. Continue with Google to keep one profile on every device, including a new or replaced one, or use a passkey (Face ID, Touch ID, Windows Hello or a security key). No password.</p>
               </div>
 
               <div class="auth-list" id="relay-auth">
+                <button type="button" class="auth-btn" id="btn-google" disabled>
+                  <span class="auth-icon" aria-hidden="true" style="display:grid;place-items:center;">
+                    <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                  </span>
+                  <span class="auth-meta">
+                    <span class="title">Continue with Google</span>
+                    <span class="sub" id="google-sub">One profile on all your devices; recover it on a new one</span>
+                  </span>
+                  <span class="auth-tag" style="background:var(--accent-faint);color:var(--accent);font-weight:600">Recoverable</span>
+                </button>
+                <p class="flagout" id="google-off" hidden style="font-size:.8rem"></p>
                 <button type="button" class="auth-btn" id="btn-passkey-login">
                   <span class="auth-icon" aria-hidden="true" style="background:var(--accent-faint);border-radius:50%;display:grid;place-items:center;">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -802,7 +823,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
               <details class="acc" id="more-signin-acc">
                 <summary><span class="acc-label"><span class="acc-title">Other sign-in methods</span> <span class="acc-hint">Not offered in v1</span></span><svg class="acc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></summary>
                 <div class="acc-body">
-                  <p style="font-size:.82rem;color:var(--ink-soft)">ORCID, institutional SSO (eduGAIN), Google, GitHub and email links are not offered in v1. Each adds a third party, or an email address that could link the account to a panel seat. Adding one is an owner decision.</p>
+                  <p style="font-size:.82rem;color:var(--ink-soft)">ORCID, institutional SSO (eduGAIN), GitHub and email links are not offered in v1. Each adds a third party, or an email address that could link the account to a panel seat. Google is offered because it can be asked for an account number only. Adding another method is an owner decision.</p>
                 </div>
               </details>
 
@@ -810,6 +831,16 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
                 <p><b id="session-kind">Signed in</b> <span id="session-detail"></span></p>
                 <p class="mono-line"><b>Ballot key for this lane:</b> <span id="auth-pubkey"></span></p>
                 <div style="margin-top:8px"><button type="button" class="btn ghost sm" id="btn-sign-out">Sign out</button></div>
+              </div>
+
+              <!-- Recovery: the profile lives on the relay; Google opens it on any device. The voter secret is not part of it. -->
+              <div id="recovery-card" class="callout" hidden>
+                <p><b>Recovery:</b> <span id="recovery-status"></span></p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                  <button type="button" class="btn ghost sm" id="btn-link-google" hidden>Link Google for recovery</button>
+                  <button type="button" class="btn ghost sm" id="btn-add-passkey">Add a passkey on this device</button>
+                </div>
+                <p style="font-size:.78rem;color:var(--muted);margin-top:8px">Your profile (sign-in methods, invitation, voting weight used) is kept on the relay and opens wherever you sign in. Your anonymous voter secret is not part of the profile and never reaches a server: on a new device, restore it with your backup code (Open enrolment).</p>
               </div>
 
               <div id="invite-card" class="callout" hidden>
@@ -1204,8 +1235,10 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
                 <li data-check="pledge" data-ok="false"><span class="state">✕</span><span><b>Voting weight left</b> <span class="detail">Needs an invitation for this panel.</span></span></li>
                 <li data-check="answers" data-ok="false"><span class="state">✕</span><span><b>Every statement answered</b> <span class="detail">Answer in step 2.</span></span></li>
                 <li data-check="proof" data-ok="false"><span class="state">✕</span><span><b>Proof verified in this browser</b> <span class="detail">No proof yet.</span></span></li>
+                <li data-check="kyc" data-ok="info"><span class="state">•</span><span><b>Identity check (KYC)</b> <span class="detail">Not required in v1.</span></span></li>
+                <li data-check="gas" data-ok="info"><span class="state">•</span><span><b>Who pays the gas</b> <span class="detail">Decided by your invitation.</span></span></li>
               </ul>
-              <p style="font-size:.8rem;color:var(--muted)">Sealing uses one unit of your invited role's permitted voting weight on the relay. That request carries no ballot data: no seat, lane, nullifier or proof. In this version a sealed ballot is downloaded as a bundle; it is not submitted on-chain by the app.</p>
+              <p style="font-size:.8rem;color:var(--muted)" id="cast-note">Sealing uses one unit of your invited role's permitted voting weight on the relay. That request carries no ballot data: no seat, lane, nullifier or proof. The sealed ballot is then submitted without your account: sponsored ballots go to the cast queue for the DAO vault's batch, self-paid ones from your own wallet. Where neither is configured, the sealed bundle is downloaded.</p>
               <div id="cast-error" class="flagout" role="alert" hidden></div>
               <div><button type="button" class="btn ghost sm" id="preview-bundle-btn" hidden>Preview the unsealed bundle (demo, not a ballot)</button></div>
             </div>
@@ -1231,7 +1264,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
           <!-- Step 4 tabs: ballot receipt (default) and panel results (sample data) -->
           <div class="tabbar" role="tablist" aria-label="Receipt and results" id="step4-tabs">
             <button type="button" class="tab" role="tab" id="tab-receipt" aria-controls="tp-receipt" aria-selected="true" tabindex="0">Ballot receipt</button>
-            <button type="button" class="tab" role="tab" id="tab-results" aria-controls="tp-results" aria-selected="false" tabindex="-1">Panel results <span class="tab-tag">Sample data</span></button>
+            <button type="button" class="tab" role="tab" id="tab-results" aria-controls="tp-results" aria-selected="false" tabindex="-1">Panel results <span class="tab-tag" id="results-tag">Sample data</span></button>
           </div>
 
           <!-- ==================== STEP 4 TAB: BALLOT RECEIPT ==================== -->
@@ -1338,6 +1371,17 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
               </div>
             </div>
 
+            <!-- Submission and receipt: queued for the DAO vault, or sent from the voter's wallet -->
+            <div class="submission-box" id="submission-box" data-state="none" hidden>
+              <p><b id="submission-label">Submission</b> <span id="submission-text"></span></p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn sm" id="btn-pay-and-submit" hidden>Pay the gas and submit from my wallet</button>
+                <button type="button" class="btn ghost sm" id="btn-check-receipt" hidden>Check the receipt</button>
+                <button type="button" class="btn ghost sm" id="btn-open-results">Open the live results</button>
+              </div>
+              <p class="mono-line" id="submission-tx" hidden></p>
+            </div>
+
             <!-- Raw Monospace Code Viewer for the Election Bundle -->
             <pre class="receipt" id="bundle-viewer">{ }</pre>
           </div>
@@ -1421,12 +1465,13 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
 
           <!-- ==================== STEP 4 TAB: PANEL RESULTS (SAMPLE DATA) ==================== -->
           <div class="tabpanel" id="tp-results" role="tabpanel" aria-labelledby="tab-results" tabindex="0" hidden>
-            <div class="pr-banner"><b>Sample data.</b> Results stay sealed until close. Every number, name pairing and rationale in this tab is placeholder content generated for design review, not real votes or real statements by the people named.</div>
+            <div class="pr-source" id="pr-source" data-source="local" role="status"></div>
+            <div class="pr-banner" id="pr-sample-banner"><b>Sample data.</b> Every number, name pairing and rationale below is placeholder content generated for design review, not real votes or real statements by the people named.</div>
 
             <div class="pr-top">
               <p class="pr-kicker" id="pr-kicker">Preview of the published view</p>
               <h2 class="section-title" id="pr-headline">The statements, three publics, published whole.</h2>
-              <p class="lead-copy">The three publics are shown against each other rather than merged, because the distance between them is the finding. Abstentions publish next to every distribution.</p>
+              <p class="lead-copy">Academics, think tanks and the public are shown against each other rather than merged, because the distance between them is the finding. Abstentions publish next to every distribution. Live results update during the voting window; sponsored ballots appear after the DAO vault's batch submission.</p>
               <div class="pr-counts" id="pr-counts"></div>
             </div>
 
@@ -1439,6 +1484,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
               <span id="pr-you-legend" hidden><i style="background:var(--flag)"></i>Dot under a bar = your sealed position</span>
             </div>
 
+            <p class="receipt-empty" id="pr-empty" hidden></p>
             <div class="pr-list" id="pr-list"></div>
 
             <div class="flagout pr-skew">
@@ -1455,16 +1501,20 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
 </main>
 
 <script type="module">
-// Scientific Vote app (first production slice). Everything panel-specific comes from the versioned panel
-// manifest panels/<panel_id>/manifest.json, chosen with ?panel=<panel_id> (default ai-2026-q4).
-// Agreed flow: 1 sign in (required; passkey account on the relay), 2 vote, 3 seal & cast, then the results.
+// Scientific Vote app. Everything panel-specific comes from the versioned panel manifest
+// panels/<panel_id>/manifest.json, chosen with ?panel=<panel_id> (default ai-2026-q4).
+// Agreed flow: 1 sign in (required; Google or passkey account on the relay, recoverable on a new device),
+// 2 vote, 3 seal & cast (who pays the gas follows the manifest's gas_policy), then the results by group.
 // Honesty rule: a ballot is sealed only with a proof that is not simulated, is a complete snarkjs Groth16
 // proof, passed snarkjs.groth16.verify in this browser and matches this ballot (zk-email/client/src/proof-gate.js).
 // A demo build (no prover artifacts in the manifest) shows a clearly labelled preview, never a sealed ballot.
-import { lanesWithSeats, manifestPath, proverArtifactsConfigured, validatePanelManifest } from "./panels/panel-manifest.mjs";
+import { gasModeFor, lanesWithSeats, manifestPath, proverArtifactsConfigured, validatePanelManifest } from "./panels/panel-manifest.mjs";
 import { canSeal, checkPublicSignals, evaluateProverResult, PROOF_STATUS, toSolidityProof } from "./zk-email/client/src/proof-gate.js";
 import { beginEnrolment, confirmEnrolment, enrolmentScope, enrolmentWindowStatus, loadEnrolment, restoreFromBackup } from "./zk-email/client/src/enrolment.js";
-import { RelayAccount, RelayError } from "./zk-email/client/src/relay-account.js";
+import { OAUTH_RETURN_PARAMS, RelayAccount, RelayError, saveGooglePending, takeGoogleReturn } from "./zk-email/client/src/relay-account.js";
+import { castFromBundle, CastQueue, CastQueueError, confirmOnChain, describeReceipt, RECEIPT, submitSelfPaid, waitForReceipt } from "./zk-email/client/src/cast-submission.js";
+import { boardCounts, resultGroups, SOURCE, sourceLabel, tallyBallots, WEIGHT_MULT } from "./zk-email/client/src/results-tally.js";
+import { kycCheckpoint } from "./zk-email/client/src/kyc-hook.js";
 import { WebCryptoKeyManager } from "./zk-email/client/src/webcrypto-key-manager.js";
 
 const DEFAULT_PANEL_ID = "ai-2026-q4";
@@ -1503,8 +1553,23 @@ function fatal(title, details = []) {
   document.body.dataset.appState = "error";
 }
 
-// ---- 0. Load and validate the panel manifest (?panel=<panel_id>) ------------------------------------
+// ---- 0. Back from Google? Then load and validate the panel manifest (?panel=<panel_id>) ---------------
 const params = new URLSearchParams(location.search);
+// A Google sign-in left this tab for Google and came back with ?code=&state= (or ?error=). The ceremony id
+// and the expected state wait in sessionStorage (this tab only). The OAuth parameters leave the address
+// bar at once, and the panel the member was on is restored.
+let googleReturn = null;
+try {
+  googleReturn = takeGoogleReturn(sessionStorage, params);
+} catch {
+  googleReturn = null; // storage unavailable: treat as an ordinary page load
+}
+if (googleReturn) {
+  for (const k of OAUTH_RETURN_PARAMS) params.delete(k);
+  if (googleReturn.panelId && !params.get("panel")) params.set("panel", googleReturn.panelId);
+  const q = params.toString();
+  history.replaceState(null, "", `${location.pathname}${q ? `?${q}` : ""}${location.hash}`);
+}
 const panelId = params.get("panel") || DEFAULT_PANEL_ID;
 let manifest = null;
 let manifestSha256 = null;
@@ -1559,6 +1624,13 @@ async function startApp(m, manifestHash) {
   const SUBMISSION = m.policies.submission;
   const REVEAL_AT = m.results.reveal_at;
   const ROLE_LABEL = { academic: "Academic", think_tank: "Think tank", public: "Public" };
+  // Who pays the gas (manifest gas_policy): sponsored ballots go to the cast queue for the DAO vault's batch;
+  // self-paid ballots are sent from the voter's own wallet. A "download_bundle" panel submits nothing.
+  const VAULT = m.gas_policy.vault;
+  const CAST_QUEUE_URL = SUBMISSION.mode === "relayer" ? SUBMISSION.relayer_url : null;
+  const CHAIN_CONNECTED = Boolean(CHAIN_ID && REGISTRY_ADDRESS);
+  const SELF_PAID_ENABLED = SUBMISSION.mode !== "download_bundle" && CHAIN_CONNECTED;
+  const castQueue = CAST_QUEUE_URL ? new CastQueue(CAST_QUEUE_URL) : null;
   const WEIGHT = [
     { k: "none", t: "No opinion", n: "0", mult: 0 },
     { k: "sl", t: "Slight", n: "1", mult: 1 },
@@ -1582,6 +1654,9 @@ async function startApp(m, manifestHash) {
   let proofVerdict = null; // proof-gate verdict for the current lane, seat, key and anonymity setting
   let proofEpoch = 0; // bumped whenever the ballot's binding changes, so late prover results are dropped
   let lastBundle = null;
+  let lastSubmission = null; // { gas, state (RECEIPT), txHash, note } for the sealed ballot of this session
+  let lastKyc = null; // the KYC hook's answer (no-op in v1)
+  let relayMethods = { passkey: true, google: false };
   let challengeId = newChallengeId();
   const relay = ZK_RELAY_URL ? new RelayAccount(ZK_RELAY_URL) : null;
   const roleFromUrl = params.get("role");
@@ -1594,7 +1669,7 @@ async function startApp(m, manifestHash) {
     selectedSeat[chosenLane] = seatFromUrl;
   }
   // An invitation code in the link (?invite=) prefills the redeem field, then leaves the address bar.
-  const inviteFromUrl = params.get("invite");
+  const inviteFromUrl = params.get("invite") || (googleReturn && googleReturn.invite) || null;
   if (inviteFromUrl) {
     params.delete("invite");
     history.replaceState(null, "", `${location.pathname}?${params.toString()}${location.hash}`);
@@ -1666,7 +1741,9 @@ async function startApp(m, manifestHash) {
   // ---- 4. Navigation: steps after sign-in need a session (authenticated, or the labelled local preview) --
   const SCREENS = ["step1", "step2", "step3", "step4", "enrol"];
   const RAIL = ["step1", "step2", "step3", "step4"];
-  const NEEDS_SESSION = new Set(["step2", "step3", "step4"]);
+  // Voting needs a session. The results step stays reachable without one: the live results are public, and
+  // the receipt tab then simply has no ballot from this session.
+  const NEEDS_SESSION = new Set(["step2", "step3"]);
   function go(id) {
     if (!SCREENS.includes(id)) id = "step1";
     if (NEEDS_SESSION.has(id) && !session) {
@@ -1688,7 +1765,10 @@ async function startApp(m, manifestHash) {
       updateChallenge();
       updateCastState();
     }
-    if (id === "step4") showReceiptState();
+    if (id === "step4") {
+      showReceiptState();
+      if (step4TabList.querySelector('[aria-selected="true"]').id === "tab-results") loadResults();
+    }
     if (id === "enrol") renderEnrolment();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -1754,6 +1834,8 @@ async function startApp(m, manifestHash) {
   function describeRelayError(err) {
     if (err && err.name === "NotAllowedError") return "The passkey prompt was cancelled or timed out.";
     if (err instanceof RelayError) {
+      if (err.status === 401 && /Google/.test(err.message)) return "Google sign-in failed. Start it again from this page.";
+      if (err.status === 502 && /Google/.test(err.message)) return "Google sign-in is unavailable right now. Try again later, or use a passkey.";
       if (err.status === 404 && /unknown or already used/.test(err.message)) return "This invitation code is unknown or was already used.";
       if (err.status === 409) return err.message;
       if (err.status === 401) return "Sign-in failed or the session expired. Sign in again.";
@@ -1771,8 +1853,34 @@ async function startApp(m, manifestHash) {
       return;
     }
     const role = ROLE_LABEL[membership.role] || membership.role;
-    st.textContent = `${role} · permitted voting weight ${membership.permitted_weight} · used ${membership.pledged} · left ${membership.remaining}.`;
+    const gas = gasModeFor(m, membership.role, membership.gas) === "sponsored" ? "gas paid by the DAO vault" : "you pay the gas";
+    st.textContent = `${role} · permitted voting weight ${membership.permitted_weight} · used ${membership.pledged} · left ${membership.remaining} · ${gas}.`;
     $("#invite-redeem").hidden = true;
+  }
+
+  /** Who pays this member's gas: "sponsored" (DAO vault, batched) or "self_paid"; null without a membership. */
+  function currentGasMode() {
+    return membership ? gasModeFor(m, membership.role, membership.gas) : null;
+  }
+
+  function renderRecovery() {
+    const card = $("#recovery-card");
+    const p = relay && relay.profile;
+    if (!session || session.kind !== "relay" || !p || !p.sign_in_methods) {
+      card.hidden = true;
+      return;
+    }
+    const { passkeys, google } = p.sign_in_methods;
+    const parts = [];
+    if (google) parts.push("Google linked");
+    if (passkeys) parts.push(`${passkeys} passkey${passkeys === 1 ? "" : "s"}`);
+    const st = $("#recovery-status");
+    st.classList.toggle("recovery-warn", !google);
+    st.textContent = google
+      ? `${parts.join(" · ")}. Sign in with Google on any device to open this profile.`
+      : `${parts.join(" · ") || "no sign-in method"}. A passkey stays on its device or password manager: ${relayMethods.google ? "link Google so you can recover this profile on a new device." : "Google sign-in is not configured on this relay, so keep this passkey safe."}`;
+    $("#btn-link-google").hidden = google || !relayMethods.google;
+    card.hidden = false;
   }
 
   function adoptMembership(profile) {
@@ -1800,8 +1908,10 @@ async function startApp(m, manifestHash) {
       badge.classList.remove("on");
       card.style.display = "none";
       $("#invite-card").hidden = true;
+      $("#recovery-card").hidden = true;
       $("#to-step2-btn").disabled = true;
       delete document.body.dataset.session;
+      delete document.body.dataset.signInMethod;
       updateCastState();
       return;
     }
@@ -1809,10 +1919,11 @@ async function startApp(m, manifestHash) {
       const p = relay.profile || {};
       badge.textContent = "Signed in";
       badge.classList.add("on");
-      $("#session-kind").textContent = "Signed in with a passkey.";
+      $("#session-kind").textContent = s.method === "google" ? "Signed in with Google." : "Signed in with a passkey.";
       $("#session-detail").textContent = `${p.display_name ? p.display_name + " · " : ""}account ${String(p.profile_id || "").slice(0, 8)}…`;
       $("#invite-card").hidden = false;
       adoptMembership(p);
+      renderRecovery();
     } else {
       membership = null;
       badge.textContent = "Local preview · not signed in";
@@ -1825,6 +1936,7 @@ async function startApp(m, manifestHash) {
     card.style.display = "block";
     $("#to-step2-btn").disabled = false;
     document.body.dataset.session = s.kind;
+    if (s.method) document.body.dataset.signInMethod = s.method;
     updateCastState();
   }
 
@@ -1841,17 +1953,42 @@ async function startApp(m, manifestHash) {
     }
   }
 
+  // Google sign-in leaves for Google and returns here (this page's address without query is the redirect URI,
+  // which must be one of the relay's GOOGLE_REDIRECT_URIS). The relay holds the client secret; the app holds
+  // no Google client id or secret at all.
+  const GOOGLE_REDIRECT_URI = `${location.origin}${location.pathname}`;
+  async function startGoogle(link) {
+    const started = await relay.startGoogle({ redirectUri: GOOGLE_REDIRECT_URI, link });
+    const invite = $("#invite-code-input").value.trim() || null; // an invitation link's code survives the redirect
+    saveGooglePending(sessionStorage, { ceremonyId: started.ceremony_id, state: started.state, panelId: m.panel_id, view: "step1", link, invite });
+    document.body.dataset.googleRedirect = "pending";
+    location.assign(started.authorization_url);
+  }
+  const GOOGLE_RETURN_TEXT = {
+    cancelled: "Google sign-in was cancelled.",
+    expired: "The Google sign-in took too long. Start it again.",
+    state_mismatch: "This Google sign-in was not started in this browser tab, so it was refused. Start it again here.",
+    no_pending: "This Google sign-in was not started in this browser tab (or was already used). Start it again here.",
+    error: "Google reported an error. Try again, or use a passkey.",
+  };
+
   if (relay) {
     $("#relay-missing").hidden = true;
     $("#relay-host-sub").textContent = `Account on ${new URL(ZK_RELAY_URL).host}`;
+    $("#btn-google").onclick = () => relayAction($("#btn-google"), () => startGoogle(false));
+    $("#btn-link-google").onclick = () => relayAction($("#btn-link-google"), () => startGoogle(true));
+    $("#btn-add-passkey").onclick = () => relayAction($("#btn-add-passkey"), async () => {
+      await relay.addPasskey();
+      renderRecovery();
+    });
     $("#btn-passkey-login").onclick = () => relayAction($("#btn-passkey-login"), async () => {
       await relay.login();
-      setSession({ kind: "relay" });
+      setSession({ kind: "relay", method: "passkey" });
     });
     $("#btn-passkey-register").onclick = () => relayAction($("#btn-passkey-register"), async () => {
       const displayName = $("#display-name-input").value.trim();
       await relay.register(displayName ? { displayName } : {});
-      setSession({ kind: "relay" });
+      setSession({ kind: "relay", method: "passkey" });
     });
     $("#btn-redeem-invite").onclick = () => relayAction($("#btn-redeem-invite"), async () => {
       const profile = await relay.redeemInvitation($("#invite-code-input").value);
@@ -1859,6 +1996,18 @@ async function startApp(m, manifestHash) {
       adoptMembership(profile);
     });
     if (inviteFromUrl) $("#invite-code-input").value = inviteFromUrl;
+    // Which methods this relay offers (Google needs GOOGLE_CLIENT_ID and friends on the relay).
+    relay.methods().then((mth) => {
+      relayMethods = { passkey: true, google: Boolean(mth && mth.google) };
+    }).catch(() => {
+      relayMethods = { passkey: true, google: false };
+    }).finally(() => {
+      $("#btn-google").disabled = !relayMethods.google;
+      $("#google-off").hidden = relayMethods.google;
+      $("#google-off").textContent = "Google sign-in is not configured on this relay yet (the relay needs GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URIS and GOOGLE_SUBJECT_KEY). Use a passkey meanwhile.";
+      document.body.dataset.googleSignIn = relayMethods.google ? "on" : "off";
+      renderRecovery();
+    });
   } else {
     // The fallback exists only because no relay is configured, and it is never shown as signed in.
     $("#relay-auth").hidden = true;
@@ -2232,6 +2381,9 @@ async function startApp(m, manifestHash) {
       // An anonymous bundle must not reveal how the email reached the prover (relay or uploaded .eml).
       method: isAnonymous ? "zk-email" : methodLabel,
     };
+    // KYC hook (no-op in v1): where the ZK proof and the email proof are handled. It sees the profile's role,
+    // never the seat, leaf or nullifier, and nothing it returns goes into the ballot.
+    if (canSeal(proofVerdict)) lastKyc = kycCheckpoint({ kycPolicy: m.kyc_policy, role: membership ? membership.role : null, stage: "proof" });
     renderProofStatus();
     updateCastState();
   }
@@ -2387,6 +2539,29 @@ async function startApp(m, manifestHash) {
     const enabled = c.session && c.pledge && c.answers && c.proof;
     $("#cast-vote-btn").disabled = !enabled;
     document.body.dataset.canCast = String(enabled);
+    renderInfoRows();
+  }
+
+  // Informational rows: they do not gate sealing. KYC is a visible no-op in v1; the gas row says who pays.
+  function renderInfoRows() {
+    const kyc = $('#cast-checklist [data-check="kyc"] .detail');
+    kyc.textContent = "Not required in v1. A later KYC step would bind your signed-in profile here, before a vote unit is pledged; it never touches your seat, panel leaf or nullifier.";
+    const gasRow = $('#cast-checklist [data-check="gas"] .detail');
+    const gas = currentGasMode();
+    const lane = laneByKey[chosenLane];
+    let text;
+    if (lane && !lane.in_circuit) text = "The public pays its own gas. In this version the general public lane is a demo and cannot seal a ballot.";
+    else if (!gas) text = "Decided by your invitation: academics and think tanks are sponsored by the DAO vault by default, the public pays its own gas.";
+    else if (gas === "sponsored") {
+      text = `Sponsored: you sign, the cast queue keeps your sealed ballot, and the DAO vault pays and submits it in its ${VAULT.batch_cadence} batch, so it reaches the results after that.`;
+      if (!castQueue) text += " This panel has no cast queue configured yet, so the sealed bundle is downloaded instead.";
+      else if (!VAULT.address) text += " The vault is a placeholder (not created yet), so queued ballots wait.";
+    } else {
+      text = "Self-paid: your own wallet sends the ballot on-chain and pays the gas, so your receipt and the results show it as soon as it is mined.";
+      if (!SELF_PAID_ENABLED) text += " This panel has no deployed PanelRegistry yet (chain not connected), so the sealed bundle is downloaded instead.";
+    }
+    gasRow.textContent = text;
+    document.body.dataset.gasMode = gas || "unknown";
   }
 
   function showCastError(text) {
@@ -2405,12 +2580,16 @@ async function startApp(m, manifestHash) {
     btn.disabled = true;
     try {
       const bundle = await buildBundle({ sealed: true, verdict: proofVerdict }); // local signing first
+      // KYC hook (no-op in v1): a later KYC step decides here, before extra vote units can be pledged.
+      lastKyc = kycCheckpoint({ kycPolicy: m.kyc_policy, role: membership.role, stage: "pledge" });
+      const gas = currentGasMode();
       // One unit of the invited role's permitted weight. The request carries no ballot data.
       membership = await relay.pledge(m.panel_id, 1);
       renderMembership();
       showReceipt(bundle);
       go("step4");
       setTimeout(fireCenterBurstConfetti, 120);
+      await submitSealed(bundle, gas);
     } catch (err) {
       if (err instanceof RelayError && err.status === 409) showCastError("Your invited role's permitted voting weight for this panel is used up, so this account cannot cast another ballot.");
       else if (err instanceof RelayError && err.status === 404) showCastError("This account holds no invitation for this panel.");
@@ -2568,9 +2747,9 @@ async function startApp(m, manifestHash) {
     document.body.dataset.receipt = sealed ? "sealed" : "preview";
     $("#preview-banner").hidden = sealed;
     $("#receipt-eyebrow").textContent = sealed ? "Ballot sealed in this browser" : "Preview only (demo)";
-    $("#receipt-title").textContent = sealed ? "Your ballot is sealed. It has not been submitted on-chain yet." : "Preview: this ballot is NOT sealed and NOT cast.";
+    $("#receipt-title").textContent = sealed ? "Your ballot is sealed. Its submission status is below." : "Preview: this ballot is NOT sealed and NOT cast.";
     $("#receipt-lead").textContent = sealed
-      ? `Submission in this version: download the sealed bundle (mode ${SUBMISSION.mode}). The on-chain verifier checks the proof again when the bundle is submitted. ${revealText}.`
+      ? `Keep the sealed bundle: it is your evidence of what you sealed. The on-chain verifier checks the proof again when the ballot is submitted. ${revealText}.`
       : "The proof was simulated, so nothing was verified and nothing was signed. A preview bundle is not a ballot: it has no proof, no nullifier and no signature.";
     $("#bundle-eyebrow").textContent = sealed ? "Sealed election bundle" : "Preview bundle (not a ballot)";
     const l = laneByKey[bundle.ballot_payload.lane];
@@ -2583,7 +2762,8 @@ async function startApp(m, manifestHash) {
     $("#rec-nullifier-sub").textContent = sealed ? "One ballot per enrolled voter and lane" : "A simulated proof has no nullifier";
     $("#rec-proof-status").textContent = bundle.proof_status;
     $("#rec-proof-sub").textContent = sealed ? "Groth16, checked by snarkjs in this browser" : "No zero-knowledge proof was generated";
-    $("#rec-submission").textContent = sealed ? "Not submitted yet" : "Not a ballot";
+    lastSubmission = null;
+    renderSubmission();
     $("#rec-reveal").textContent = revealText;
     $("#download-bundle-btn").textContent = sealed ? "⬇ Download sealed bundle (.ebundle.json)" : "⬇ Download preview (not a ballot)";
     $("#bundle-viewer").textContent = JSON.stringify(bundle, null, 2);
@@ -2600,6 +2780,103 @@ async function startApp(m, manifestHash) {
     showReceiptState();
     step4Tabs.select("tab-receipt");
   }
+
+  // ---- Submission of the sealed ballot by who pays the gas, and its receipt ---------------------------------
+  // Sponsored: POST to the cast queue (no account token), state "queued" until the DAO vault's batch.
+  // Self-paid: the voter's wallet sends PanelRegistry.claimAndCastBallot (a click, so the wallet may ask).
+  async function submitSealed(bundle, gas) {
+    lastSubmission = { gas, state: RECEIPT.NOT_SUBMITTED, txHash: null, note: null, cadence: VAULT.batch_cadence };
+    if (gas === "sponsored") {
+      if (!castQueue) lastSubmission.note = "No cast queue is configured for this panel (manifest policies.submission.relayer_url), so the sealed bundle is downloaded only.";
+      else if (!CHAIN_CONNECTED) lastSubmission.note = "This panel has no deployed PanelRegistry yet (chain not connected), so nothing can be queued for the vault.";
+      else {
+        try {
+          const r = await castQueue.submit(m.panel_id, castFromBundle(bundle, { gas: "sponsored" }));
+          lastSubmission.state = RECEIPT.QUEUED;
+          if (r && r.vault && r.vault.batch_cadence) lastSubmission.cadence = r.vault.batch_cadence;
+        } catch (err) {
+          lastSubmission.note = `The cast queue refused or could not be reached: ${err.message}. Your sealed bundle is still valid; download it.`;
+        }
+      }
+    } else if (!SELF_PAID_ENABLED) {
+      lastSubmission.note = "Self-paid submission needs a deployed PanelRegistry (chain not connected in this build), so the sealed bundle is downloaded only.";
+    }
+    renderSubmission();
+  }
+
+  function renderSubmission() {
+    const box = $("#submission-box");
+    if (!lastBundle || lastBundle.sealed !== true || !lastSubmission) {
+      box.hidden = true;
+      $("#rec-submission").textContent = lastBundle && lastBundle.sealed ? "Not submitted yet" : lastBundle ? "Not a ballot" : "Not submitted";
+      return;
+    }
+    const sub = lastSubmission;
+    const canPay = sub.gas === "self_paid" && SELF_PAID_ENABLED && sub.state === RECEIPT.NOT_SUBMITTED;
+    const view = canPay
+      ? { label: "Ready to submit", pending: true, text: "Your sealed ballot is ready. Submit it from your wallet: you pay the gas, and your receipt and the results show it as soon as it is mined." }
+      : describeReceipt(sub.state, { cadence: sub.cadence, txHash: sub.txHash, chainConnected: CHAIN_CONNECTED });
+    box.hidden = false;
+    box.dataset.state = sub.state;
+    box.dataset.pending = String(view.pending);
+    document.body.dataset.submission = sub.state;
+    $("#submission-label").textContent = `${view.label} (${sub.gas === "sponsored" ? "gas sponsored by the DAO vault" : "you pay the gas"}).`;
+    $("#submission-text").textContent = sub.note ? `${view.text} ${sub.note}` : view.text;
+    $("#rec-submission").textContent = view.label;
+    $("#btn-pay-and-submit").hidden = !canPay;
+    $("#btn-check-receipt").hidden = !((sub.gas === "sponsored" && castQueue && [RECEIPT.QUEUED, RECEIPT.SUBMITTED].includes(sub.state)) || (sub.gas === "self_paid" && sub.txHash));
+    $("#submission-tx").hidden = !sub.txHash;
+    $("#submission-tx").textContent = sub.txHash ? `Transaction: ${sub.txHash}` : "";
+  }
+
+  $("#btn-pay-and-submit").onclick = async () => {
+    if (!lastBundle || !lastSubmission || lastSubmission.gas !== "self_paid") return;
+    const btn = $("#btn-pay-and-submit");
+    btn.disabled = true;
+    try {
+      const c = castFromBundle(lastBundle, { gas: "self_paid", txHash: "0x" + "0".repeat(64) }).calldata;
+      const { txHash } = await submitSelfPaid({ provider: window.ethereum, chainId: CHAIN_ID, registry: REGISTRY_ADDRESS, calldata: c, ballotHash: lastBundle.ballot_hash });
+      Object.assign(lastSubmission, { state: RECEIPT.TX_SENT, txHash, note: null });
+      renderSubmission();
+      const receipt = await waitForReceipt(window.ethereum, txHash);
+      if (receipt && receipt.status === "0x1") lastSubmission.state = RECEIPT.ON_CHAIN;
+      else if (receipt) lastSubmission.state = RECEIPT.REJECTED;
+      else lastSubmission.note = "Not mined yet; check the receipt again later.";
+      // The board counts the ballot once its submitter has checked the transaction on-chain.
+      if (castQueue && lastSubmission.state === RECEIPT.ON_CHAIN) {
+        castQueue.submit(m.panel_id, castFromBundle(lastBundle, { gas: "self_paid", txHash })).catch((err) => {
+          lastSubmission.note = `The ballot board could not record it (${err.message}); the chain has it.`;
+          renderSubmission();
+        });
+      }
+    } catch (err) {
+      lastSubmission.note = err.message;
+    } finally {
+      btn.disabled = false;
+      renderSubmission();
+    }
+  };
+
+  $("#btn-check-receipt").onclick = async () => {
+    const sub = lastSubmission;
+    if (!sub || !lastBundle) return;
+    try {
+      if (sub.gas === "self_paid" && sub.txHash) {
+        if (await confirmOnChain(window.ethereum, REGISTRY_ADDRESS, lastBundle.zk_proof.nullifier, lastBundle.ballot_hash)) sub.state = RECEIPT.CONFIRMED;
+        else sub.note = "The contract does not hold this ballot hash for your nullifier yet.";
+      } else if (castQueue) {
+        // The whole receipt list is downloaded and searched here: the board never learns which ballot is yours.
+        const r = await castQueue.findReceipt(m.panel_id, lastBundle.zk_proof.nullifier);
+        if (r) Object.assign(sub, { state: r.status === "rejected" ? RECEIPT.REJECTED : RECEIPT.SUBMITTED, txHash: r.tx_hash || sub.txHash, note: null });
+        else sub.note = "Still queued: the DAO vault has not submitted its next batch yet.";
+      }
+    } catch (err) {
+      sub.note = `The receipt could not be checked: ${err.message}`;
+    }
+    renderSubmission();
+  };
+
+  $("#btn-open-results").onclick = () => step4Tabs.select("tab-results");
 
   $("#download-bundle-btn").onclick = () => {
     if (!lastBundle) return;
@@ -2772,7 +3049,16 @@ async function startApp(m, manifestHash) {
       if (problems.length) {
         return auditResult(file.name, false, "✕ Verification failed", { sig: sigOk ? "✓ Valid (P-256, low-s)" : "✕ Invalid", nullifier: zk.nullifier, lane, time, details: problems.join("; ") });
       }
-      return auditResult(file.name, true, "✓ Hash and signature check out", { sig: "✓ Valid (P-256, low-s)", nullifier: zk.nullifier, lane, time, details: `${proofNote} On-chain acceptance is checked only when the bundle is submitted.` });
+      let receiptNote = "On-chain acceptance is checked only when the bundle is submitted.";
+      if (castQueue && b.panel_id === m.panel_id) {
+        try {
+          const r = await castQueue.findReceipt(m.panel_id, zk.nullifier);
+          receiptNote = r ? `Ballot board receipt: ${r.status}${r.tx_hash ? ` in transaction ${r.tx_hash}` : ""}.` : "Ballot board: no decided receipt for this nullifier yet (still queued for the vault, or never submitted).";
+        } catch (err) {
+          receiptNote = `The ballot board could not be reached (${err.message}).`;
+        }
+      }
+      return auditResult(file.name, true, "✓ Hash and signature check out", { sig: "✓ Valid (P-256, low-s)", nullifier: zk.nullifier, lane, time, details: `${proofNote} ${receiptNote}` });
     } catch (err) {
       return auditResult(file.name, false, "✕ Verification failed", { sig: "✕ Not verified", lane, time, details: err.message });
     }
@@ -2804,11 +3090,10 @@ async function startApp(m, manifestHash) {
     return { select: (id) => select($("#" + id), false) };
   }
 
-  const PR_LANES = [
-    { k: "sci", label: "Scientists", badge: "Scientist" },
-    { k: "stk", label: "Stakeholders", badge: "Stakeholder" },
-    { k: "gen", label: "General public", badge: "General" },
-  ];
+  // Groups: the manifest's lanes, named after the invited roles (academics, think tanks, the public).
+  const GROUPS = resultGroups(m);
+  const ROLE_BADGE = { academic: "Academic", think_tank: "Think tank", public: "Public" };
+  const PR_LANES = GROUPS.map((g) => ({ k: g.lane, label: g.label, badge: g.roles.length === 1 ? ROLE_BADGE[g.roles[0]] : g.title }));
   // Sample shares of voters at positions 1..10 per lane; reused in turn when a panel has more statements.
   const PR_RESULTS = [
     { med: [6.1, 7.9, 6.8], wmed: [6.0, 8.2, 6.6], none: [4, 3, 9], gap: null,
@@ -2823,13 +3108,6 @@ async function startApp(m, manifestHash) {
       dist: [[4,3,4,5,7,9,12,16,20,20],[11,9,9,10,11,11,10,10,10,9],[5,4,4,5,7,9,12,16,19,19]] },
   ];
   const sampleOf = (q) => PR_RESULTS[q % PR_RESULTS.length];
-  const sciCount = laneByKey.sci ? laneByKey.sci.seats.length : 0;
-  const PR_COUNTS = [
-    { k: "Scientific vote", v: "sample", s: `of ${sciCount} listed seats (sample)` },
-    { k: "Stakeholder vote", v: "sample", s: "named ballots publish disclosures" },
-    { k: "General vote", v: "sample", s: "demo lane" },
-    { k: "Record", v: "sealed", s: revealText },
-  ];
   const PR_SKEW = [
     "Sample diagnostics only. The published view will list the panel's regional, institutional and gender skew next to the results.",
     "Stakeholder vote: share of declared employment at, or equity in, a frontier lab.",
@@ -2863,7 +3141,7 @@ async function startApp(m, manifestHash) {
     return dist.length;
   }
   const stanceBand = (pos) => (pos <= 4 ? 0 : pos <= 6 ? 1 : 2);
-  const PR_VOTERS = (() => {
+  const PR_SAMPLE_VOTERS = (() => {
     const rnd = seededRandom(20261110);
     const people = [
       ...PR_AFFILS.sci.map((aff, i) => ({ lane: "sci", name: `Scientist #${String(140 + i * 7).padStart(4, "0")}`, aff })),
@@ -2881,6 +3159,71 @@ async function startApp(m, manifestHash) {
       return { ...p, id, votes };
     });
   })();
+  // The results view: sample data (no published ballots readable) or the live tally of the ballot board.
+  const SAMPLE_VIEW = { live: false, perQuestion: sampleOf, voters: PR_SAMPLE_VOTERS };
+  let resultsView = SAMPLE_VIEW;
+  let resultsSource = SOURCE.LOCAL;
+  let board = null; // { summary, ballots } from the cast queue's ballot board
+  let boardError = null;
+  const seatName = (lane, seatId) => {
+    const l = laneByKey[lane];
+    const s = l && l.seats.find((x) => x.seat_id === seatId);
+    return s ? `Seat #${seatId} · ${s.display_name}` : `Seat #${seatId}`;
+  };
+  function liveView(ballots) {
+    const lanes = PR_LANES.map((l) => l.k);
+    const tally = tallyBallots(QUESTIONS, ballots, lanes);
+    const perQuestion = (q) => ({
+      med: lanes.map((k) => tally[q][k].med),
+      wmed: lanes.map((k) => tally[q][k].wmed),
+      none: lanes.map((k) => tally[q][k].none),
+      dist: lanes.map((k) => tally[q][k].share),
+      n: lanes.map((k) => tally[q][k].n),
+      gap: null,
+    });
+    const voters = ballots.map((b, id) => {
+      const p = b.ballot_payload || {};
+      return {
+        id,
+        lane: b.lane,
+        name: p.is_anonymous ? "Anonymous ballot" : seatName(b.lane, p.public_seat_id),
+        aff: b.gas === "sponsored" ? "Submitted by the DAO vault" : "Self-paid, checked on-chain",
+        votes: QUESTIONS.map((q) => {
+          const v = (p.votes || []).find((x) => x.statement_id === q.id);
+          const mult = v ? WEIGHT_MULT[v.strength_weight] || 0 : 0;
+          return v && Number.isInteger(v.position) && mult > 0 ? { pos: v.position, wt: mult, text: v.rationale || "No rationale given." } : { pos: 0, wt: 0, text: (v && v.rationale) || "Abstained." };
+        }),
+      };
+    });
+    return { live: true, perQuestion, voters };
+  }
+
+  // Loads the ballot board when this panel has a cast queue; otherwise stays on the labelled local view.
+  let resultsLoading = null;
+  function loadResults() {
+    if (!castQueue) return renderPanelResults();
+    if (!resultsLoading) {
+      resultsLoading = Promise.all([castQueue.summary(m.panel_id), castQueue.ballots(m.panel_id)])
+        .then(([summary, list]) => {
+          board = { summary, ballots: (list && list.ballots) || [] };
+          boardError = null;
+          resultsSource = SOURCE.BOARD;
+          resultsView = board.ballots.length ? liveView(board.ballots) : SAMPLE_VIEW;
+        })
+        .catch((err) => {
+          board = null;
+          boardError = err instanceof CastQueueError ? err.message : `the ballot board cannot be reached (${(err && err.message) || err})`;
+          resultsSource = SOURCE.LOCAL;
+          resultsView = SAMPLE_VIEW;
+        })
+        .finally(() => {
+          resultsLoading = null;
+          renderPanelResults();
+        });
+    }
+    return resultsLoading;
+  }
+
   const prState = { q: null, lane: null, pos: null, similar: false, pinned: [] };
   const laneMeta = (k) => PR_LANES.find((l) => l.k === k);
   const voteLabel = (v) => (v.pos === 0 ? "Abstained" : `Position ${v.pos}/10 · ${WEIGHT[v.wt].t}`);
@@ -2891,26 +3234,27 @@ async function startApp(m, manifestHash) {
     if (pos === 0) return false;
     return prState.similar ? Math.abs(pos - prState.pos) <= 1 : pos === prState.pos;
   }
+  const fmtMed = (v) => (v === null || v === undefined ? "–" : Number(v).toFixed(1));
   function distHTML(q, laneIdx) {
-    const res = sampleOf(q);
+    const res = resultsView.perQuestion(q);
     const lane = PR_LANES[laneIdx];
     const row = res.dist[laneIdx];
-    const max = Math.max(...row);
-    const peak = Math.min(9, Math.max(0, Math.round(res.med[laneIdx]) - 1));
+    const max = Math.max(...row) || 1;
+    const peak = res.med[laneIdx] === null ? -1 : Math.min(9, Math.max(0, Math.round(res.med[laneIdx]) - 1));
     const you = lane.k === chosenLane ? userPosition(q) : null;
-    return `<div class="pr-dist" role="group" aria-label="${lane.label}, distribution across the ten-point scale, median ${res.med[laneIdx].toFixed(1)}">` +
+    return `<div class="pr-dist" role="group" aria-label="${lane.label}, distribution across the ten-point scale, median ${fmtMed(res.med[laneIdx])}">` +
       row.map((v, i) => `<button type="button" class="pr-bar${i === peak ? " peak" : ""}${you === i + 1 ? " you" : ""}" data-q="${q}" data-lane="${lane.k}" data-pos="${i + 1}" aria-label="${lane.label}, position ${i + 1}: ${v}% of votes${you === i + 1 ? ", your position" : ""}. Compare comments"><i style="height:${Math.round((v / max) * 100)}%"></i></button>`).join("") +
       `</div>`;
   }
   function resultHTML(q) {
-    const res = sampleOf(q);
+    const res = resultsView.perQuestion(q);
     const lanes = PR_LANES.map((l, n) => `
       <div class="pr-lane">
-        <span class="nm">${l.label}</span>
+        <span class="nm">${l.label}${res.n ? ` <span style="font-weight:400;color:var(--muted)">(${res.n[n]})</span>` : ""}</span>
         ${distHTML(q, n)}
         <span class="pr-meds">
-          <span class="m1">${res.med[n].toFixed(1)}</span>
-          <span class="m2">weighted ${res.wmed[n].toFixed(1)}</span>
+          <span class="m1">${fmtMed(res.med[n])}</span>
+          <span class="m2">weighted ${fmtMed(res.wmed[n])}</span>
           <button type="button" class="pr-abst" data-q="${q}" data-lane="${l.k}" data-pos="0" aria-label="${l.label}: ${res.none[n]}% abstained. Compare comments">${res.none[n]}% no opinion</button>
         </span>
       </div>`).join("");
@@ -2936,14 +3280,14 @@ async function startApp(m, manifestHash) {
       <span class="pr-vote${exact ? "" : " diff"}">${voteLabel(vote)}${exact ? "" : " · similar"}</span>
       <p class="pr-quote">${esc(vote.text)}</p>
       <div class="pr-card-foot">
-        <span class="pr-sample">Sample rationale</span>
+        <span class="pr-sample">${resultsView.live ? "From the ballot board" : "Sample rationale"}</span>
         <button type="button" class="pr-pin" data-pin="${v.id}" aria-pressed="${pinned}"${full ? ' disabled title="Unpin someone first, up to 3"' : ""}>${pinned ? "Pinned" : "Pin to compare"}</button>
       </div>
     </article>`;
   }
   function pinnedColumnHTML(id) {
     if (id === undefined) return `<div class="pr-col empty">Pin a voter to compare here</div>`;
-    const v = PR_VOTERS[id];
+    const v = resultsView.voters[id];
     const vote = v.votes[prState.q];
     const strip = v.votes.map((x, q) => `<span class="${q === prState.q ? "cur" : ""}" title="Statement ${q + 1}">S${q + 1}: ${x.pos || "n/o"}</span>`).join("");
     return `<div class="pr-col">
@@ -2969,7 +3313,7 @@ async function startApp(m, manifestHash) {
     });
     if (prState.q === null) return;
     const lane = laneMeta(prState.lane);
-    const list = PR_VOTERS.filter((v) => v.lane === prState.lane && matchesSelection(v));
+    const list = resultsView.voters.filter((v) => v.lane === prState.lane && matchesSelection(v));
     const what = prState.pos === 0 ? "abstained"
       : prState.similar ? `voted ${Math.max(1, prState.pos - 1)} to ${Math.min(10, prState.pos + 1)}, around ${prState.pos},` : `voted ${prState.pos}`;
     const panel = $("#pr-cmp-" + prState.q);
@@ -2977,7 +3321,7 @@ async function startApp(m, manifestHash) {
       <div class="pr-cmp-head">
         <div>
           <h4>${lane.label} who ${what} on statement ${prState.q + 1}</h4>
-          <p>${list.length} sample voter${list.length === 1 ? "" : "s"} · read why they voted this way, then pin up to 3 to compare side by side.</p>
+          <p>${list.length} ${resultsView.live ? "" : "sample "}voter${list.length === 1 ? "" : "s"} · read why they voted this way, then pin up to 3 to compare side by side.</p>
         </div>
         <div class="pr-cmp-tools">
           ${prState.pos === 0 ? "" : `<button type="button" class="pr-toggle" data-cmp="similar" aria-pressed="${prState.similar}">Include similar votes (±1)</button>`}
@@ -2985,7 +3329,7 @@ async function startApp(m, manifestHash) {
         </div>
       </div>
       ${list.length ? `<div class="pr-cards">${list.map(voterCardHTML).join("")}</div>`
-        : `<p class="pr-empty">No sample voters at exactly this position.${prState.pos === 0 ? "" : " Turn on <b>Include similar votes</b> to widen the comparison."}</p>`}
+        : `<p class="pr-empty">No ${resultsView.live ? "" : "sample "}voters at exactly this position.${prState.pos === 0 ? "" : " Turn on <b>Include similar votes</b> to widen the comparison."}</p>`}
       <div class="pr-pinned">
         <span class="eyebrow">Pinned comparison · ${prState.pinned.length} of 3 · statement ${prState.q + 1}</span>
         <div class="pr-pinned-grid">${[0, 1, 2].map((i) => pinnedColumnHTML(prState.pinned[i])).join("")}</div>
@@ -3004,11 +3348,35 @@ async function startApp(m, manifestHash) {
     else if (prState.pinned.length < 3) prState.pinned.push(id);
     renderComparison();
   }
+  function groupCounts() {
+    if (resultsSource === SOURCE.BOARD && board) {
+      const cadence = (board.summary && board.summary.vault && board.summary.vault.batch_cadence) || VAULT.batch_cadence;
+      return boardCounts(GROUPS, board.summary).map((g) => ({
+        k: g.label,
+        v: String(g.recorded),
+        s: !g.onBoard ? (g.inCircuit ? "not on the board" : "self-paid lane; demo in this version")
+          : g.pending ? `recorded; ${g.pending} pending (vault ${cadence} batch or on-chain check)` : "recorded",
+      }));
+    }
+    return GROUPS.map((g) => ({ k: g.label, v: "sample", s: g.inCircuit ? `${laneByKey[g.lane].seats.length} listed seats` : "demo lane" }));
+  }
+
   function renderPanelResults() {
-    $("#pr-kicker").textContent = `${m.title} · ${m.topic} · preview of the published view`;
-    $("#pr-headline").textContent = `${NQ} statement${NQ === 1 ? "" : "s"}, three publics, published whole.`;
-    $("#pr-counts").innerHTML = PR_COUNTS.map((c) => `<div><span class="k">${esc(c.k)}</span><span class="v">${esc(c.v)}</span><span class="s">${esc(c.s)}</span></div>`).join("");
-    $("#pr-list").innerHTML = QUESTIONS.map((_, q) => resultHTML(q)).join("");
+    const live = resultsView.live;
+    const src = $("#pr-source");
+    src.dataset.source = resultsSource;
+    src.textContent = sourceLabel(resultsSource, { chainConnected: false }) + (boardError ? ` (${boardError})` : "") + (resultsSource === SOURCE.LOCAL && lastBundle && lastBundle.sealed ? " Your sealed ballot is kept in this browser only." : "");
+    document.body.dataset.resultsSource = resultsSource;
+    $("#results-tag").textContent = live ? "Live" : resultsSource === SOURCE.BOARD ? "Board" : "Sample data";
+    const noneYet = resultsSource === SOURCE.BOARD && !live;
+    $("#pr-sample-banner").hidden = live || noneYet;
+    $("#pr-kicker").textContent = `${m.title} · ${m.topic} · ${live ? "live results" : noneYet ? "live results" : "preview of the published view"}`;
+    $("#pr-headline").textContent = `${NQ} statement${NQ === 1 ? "" : "s"}: academics, think tanks and the public, published whole.`;
+    $("#pr-counts").innerHTML = [...groupCounts(), { k: "Record", v: live || noneYet ? "live" : "sample", s: revealText }]
+      .map((c) => `<div><span class="k">${esc(c.k)}</span><span class="v">${esc(c.v)}</span><span class="s">${esc(c.s)}</span></div>`).join("");
+    $("#pr-empty").hidden = !noneYet;
+    $("#pr-empty").textContent = noneYet ? "No ballots are recorded yet. Sponsored ballots appear after the DAO vault's batch submission; self-paid ones once they are checked on-chain." : "";
+    $("#pr-list").innerHTML = noneYet ? "" : QUESTIONS.map((_, q) => resultHTML(q)).join("");
     $("#pr-skew").innerHTML = PR_SKEW.map((s) => `<li>${esc(s)}</li>`).join("");
     $("#pr-you-legend").hidden = !QUESTIONS.some((_, q) => userPosition(q));
     renderComparison();
@@ -3026,7 +3394,7 @@ async function startApp(m, manifestHash) {
   });
   const step4TabList = $("#step4-tabs");
   step4TabList.addEventListener("tabchange", (e) => {
-    if (e.detail === "tab-results") renderPanelResults();
+    if (e.detail === "tab-results") loadResults();
   });
   const step4Tabs = initTabs(step4TabList);
 
@@ -3126,8 +3494,30 @@ async function startApp(m, manifestHash) {
   updateChallenge();
   updateCastState();
   setSession(null);
-  go(params.get("view") === "enrol" ? "enrol" : "step1");
+  const view = params.get("view");
+  go(view === "enrol" ? "enrol" : view === "results" ? "step4" : "step1");
+  if (view === "results") step4Tabs.select("tab-results");
   hideAuthError();
+
+  // Back from Google: finish the sign-in on the relay (the code is exchanged there, with the client secret).
+  if (googleReturn && relay) {
+    if (googleReturn.ok) {
+      document.body.dataset.googleReturn = "completing";
+      try {
+        const { created } = await relay.completeGoogle({ ceremonyId: googleReturn.ceremonyId, state: googleReturn.state, code: googleReturn.code });
+        setSession({ kind: "relay", method: "google" });
+        if (googleReturn.link) $("#session-detail").textContent += " · Google linked for recovery";
+        else if (created) $("#session-detail").textContent += " · new profile";
+        document.body.dataset.googleReturn = "done";
+      } catch (err) {
+        showAuthError(describeRelayError(err));
+        document.body.dataset.googleReturn = "failed";
+      }
+    } else {
+      showAuthError(GOOGLE_RETURN_TEXT[googleReturn.reason] || GOOGLE_RETURN_TEXT.error);
+      document.body.dataset.googleReturn = "failed";
+    }
+  }
 }
 </script>
 </body>

@@ -243,3 +243,33 @@ test("enrolment: mandatory backup, IndexedDB storage, ENROLL subject, and restor
   assert.equal(await page.text("#enrol-commitment"), expected.idCommitmentHex);
   assert.deepEqual(page.errors, []);
 });
+
+test("results are public and honestly labelled without a relay: groups by role, local sample source; step 3 shows the KYC hook and who pays", async (t) => {
+  if (skip) return t.skip(skip);
+  await open("?panel=ai-2026-q4&view=results");
+  assert.equal(await screen(), "step4", "the results step opens without signing in");
+  assert.equal(await page.eval(`document.querySelector("#tab-results").getAttribute("aria-selected")`), "true");
+  await page.waitFor(`document.body.dataset.resultsSource === "local"`, { what: "results source" });
+  assert.match(await page.text("#pr-source"), /^Local only: no published ballots can be read/);
+  assert.equal(await page.text("#results-tag"), "Sample data");
+  assert.equal(await visible("#pr-sample-banner"), true, "sample data is labelled as such");
+  const groups = await page.eval(`[...document.querySelectorAll("#pr-counts > div .k")].map((k) => k.textContent)`);
+  assert.deepEqual(groups, ["Academics", "Think tanks", "Public", "Record"]);
+  const lanes = await page.eval(`[...document.querySelectorAll("#pr-result-0 .pr-lane .nm")].map((n) => n.textContent.trim())`);
+  assert.deepEqual(lanes, ["Academics", "Think tanks", "Public"]);
+  assert.match(await page.text("#receipt-empty"), /No ballot sealed in this session/);
+  assert.equal(await page.eval(`document.querySelector("#submission-box").hidden`), true);
+
+  // Voting still needs a session: step 2 refuses, and the Google button is part of the relay sign-in block.
+  await page.click('.step[data-go="step2"]');
+  assert.equal(await screen(), "step1");
+  assert.equal(await page.eval(`document.querySelector("#btn-google").closest("#relay-auth") !== null`), true);
+  await page.click("#btn-local-preview");
+  await page.click('.step[data-go="step3"]');
+  assert.match(await page.text('#cast-checklist [data-check="kyc"] .detail'), /^Not required in v1/);
+  assert.equal(await page.eval(`document.querySelector('#cast-checklist [data-check="kyc"]').dataset.ok`), "info", "the KYC row never gates sealing in v1");
+  assert.match(await page.text('#cast-checklist [data-check="gas"] .detail'), /academics and think tanks are sponsored by the DAO vault by default, the public pays its own gas/);
+  await page.click('#role-picker .role-card[data-lane="gen"]');
+  assert.match(await page.text('#cast-checklist [data-check="gas"] .detail'), /^The public pays its own gas/);
+  assert.deepEqual(page.errors, []);
+});

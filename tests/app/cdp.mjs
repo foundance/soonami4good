@@ -99,7 +99,11 @@ export async function launchBrowser(executable) {
   let lines = [];
   while (Date.now() < deadline) {
     if (fs.existsSync(portFile)) {
-      lines = fs.readFileSync(portFile, "utf8").trim().split(/\r?\n/);
+      try {
+        lines = fs.readFileSync(portFile, "utf8").trim().split(/\r?\n/);
+      } catch {
+        lines = []; // still being written (EBUSY on Windows): read it again on the next round
+      }
       if (lines.length >= 2) break;
     }
     if (proc.exitCode !== null) throw new Error(`browser exited early (${proc.exitCode}): ${stderr}`);
@@ -115,6 +119,11 @@ export async function launchBrowser(executable) {
     conn,
     async newPage() {
       return Page.create(conn);
+    },
+    /** A page in a fresh browser context: no storage, cookies or session shared with other pages (a new device). */
+    async newIsolatedPage() {
+      const { browserContextId } = await conn.send("Target.createBrowserContext", { disposeOnDetach: true });
+      return Page.create(conn, browserContextId);
     },
     async close() {
       try {
@@ -136,8 +145,8 @@ export async function launchBrowser(executable) {
 }
 
 export class Page {
-  static async create(conn) {
-    const { targetId } = await conn.send("Target.createTarget", { url: "about:blank" });
+  static async create(conn, browserContextId = undefined) {
+    const { targetId } = await conn.send("Target.createTarget", { url: "about:blank", ...(browserContextId ? { browserContextId } : {}) });
     const { sessionId } = await conn.send("Target.attachToTarget", { targetId, flatten: true });
     const page = new Page(conn, sessionId);
     await page.send("Page.enable");
