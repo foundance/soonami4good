@@ -99,3 +99,30 @@ test("browser input path (canonicaliser bytes, client Poseidon, inputs.js) build
     }));
   assert.deepEqual(build(widePoseidon), build(poseidon));
 });
+
+test("the browser claim (client/src/claim.js) has the Subject inputs.js computes, and one blinding per binding", async () => {
+  const poseidon = await buildPoseidon();
+  const { buildClaim, ClaimBook, subjectFor, voterKeyLimbs } = await import("../../client/src/claim.js");
+  const p256 = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const raw = p256.publicKey.export({ format: "der", type: "spki" }).subarray(-65);
+  const pubkeyHex = "0x" + Buffer.from(raw).toString("hex");
+  assert.deepEqual(voterKeyLimbs(pubkeyHex), voterPubkeyLimbs(raw));
+  const fields = { pubkeyHex, publicSeatId: 0, coiFlag: 0, electionEpoch: 202610, chainId: 11155111, verifyingContract: "0x34A1D3fff3958843C43aD80F30b94c510645C316" };
+  const claim = buildClaim(fields);
+  assert.equal(subjectFor(claim), claimSubject(poseidon, claim), "client Poseidon(10) equals circomlibjs");
+  assert.match(subjectFor(claim), /^SV-AI-2026-CLAIM:[0-9a-f]{64}$/);
+  assert.equal(claim.verifyingContract, 0x34a1d3fff3958843c43ad80f30b94c510645c316n);
+
+  const book = new ClaimBook();
+  const a = book.claimFor(fields);
+  assert.equal(book.claimFor({ ...fields }).subject, a.subject, "the same binding keeps its blinding");
+  const named = book.claimFor({ ...fields, publicSeatId: 7 });
+  assert.notEqual(named.subject, a.subject);
+  assert.notEqual(named.claim.blinding, a.claim.blinding, "a new binding gets a fresh blinding");
+  assert.equal(book.bySubject(` ${a.subject} `).claim, a.claim, "an arriving email finds its claim by Subject");
+  assert.equal(book.bySubject("SV-AI-2026-CLAIM:" + "0".repeat(64)), null);
+  assert.equal(book.size, 2);
+  assert.throws(() => buildClaim({ ...fields, chainId: null }), /no deployed PanelRegistry/);
+  assert.throws(() => buildClaim({ ...fields, coiFlag: 2 }), /coiFlag must be 0 or 1/);
+  assert.throws(() => buildClaim({ ...fields, pubkeyHex: "0x02" }), /uncompressed P-256/);
+});

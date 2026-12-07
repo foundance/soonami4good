@@ -9,12 +9,15 @@
 // Run from the repository root: npm run test:app
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createAppServer, REPO_ROOT } from "../../scripts/serve-app.mjs";
 import { findBrowser, launchBrowser } from "./cdp.mjs";
 import { decodeBackupCode } from "../../zk-email/client/src/voter-identity.js";
 import { describeSecret } from "../../zk-email/client/src/enrolment.js";
+import { dkimSignedData } from "../../zk-email/client/src/dkim-canonical.js";
 
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "panels", "ai-2026-q4", "manifest.json"), "utf8"));
 const executable = findBrowser();
@@ -45,6 +48,17 @@ function badManifest() {
   m.seat_lists.lane0.entries.push({ seat_id: 512, display_name: "Too high" });
   return m;
 }
+// A draft panel bound to a PanelRegistry: a local test chain id and a test address (nothing is deployed there),
+// so the app shows the real claim Subject.
+function claimManifest() {
+  const m = structuredClone(MANIFEST);
+  m.panel_id = "browser-claim-panel";
+  m.status = "draft";
+  m.config.chain_id = 31337;
+  m.config.registry_address = "0x00000000000000000000000000000000000000aa";
+  m.config.mail_domain = "verify.example.org";
+  return m;
+}
 const json = (o) => ({ body: JSON.stringify(o), type: "application/json; charset=utf-8" });
 
 let server;
@@ -58,6 +72,7 @@ before(async () => {
     overrides: {
       "panels/browser-test-panel/manifest.json": json(otherManifest()),
       "panels/browser-bad-panel/manifest.json": json(badManifest()),
+      "panels/browser-claim-panel/manifest.json": json(claimManifest()),
     },
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -290,7 +305,96 @@ test("a dropped signed .eml is canonicalised in the browser and reported, but no
   assert.match(status, /DKIM signature read; no proof yet\. Signed by football\.example\.com \(selector test, relaxed canonicalisation\), From joe@football\.example\.com, Subject Is dinner ready\?/);
   assert.match(status, /not sent from your seat's domain \(@uni-a\.example\.org\)/);
   assert.match(status, /nothing was proven and this cannot seal/);
+  assert.equal(await page.eval(`document.querySelector("#proof-status-card").dataset.claim`), "none", "its Subject is not a claim");
   assert.equal(await page.eval(`document.querySelector('#cast-checklist [data-check="proof"]').dataset.ok`), "false");
   assert.equal(await page.eval(`document.querySelector("#cast-vote-btn").disabled`), true);
+  assert.deepEqual(page.errors, []);
+});
+
+// A signed claim email as the seat's mail server would send it: a fresh RSA key signs the relaxed-canonical
+// headers (the app reads the signature but has no key to check it against; dkim_canonical_test.js does that).
+function signedClaimEmail(subject) {
+  const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const raw = [
+    "From: Seat One <seat1@uni-a.example.org>",
+    "To: verify-test@verify.example.org",
+    `Subject: ${subject}`,
+    "Date: Tue, 8 Dec 2026 09:00:00 +0000",
+    "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=uni-a.example.org; s=sel1; h=from:to:subject:date; bh=AAAA; b=QUJD",
+    "",
+    "",
+  ].join("\r\n");
+  const signed = dkimSignedData(raw).signedHeaders;
+  const b = crypto.sign("sha256", Buffer.from(signed, "latin1"), privateKey).toString("base64");
+  return raw.replace("b=QUJD", `b=${b}`);
+}
+async function dropEml(text) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claim-eml-"));
+  const file = path.join(dir, "claim.eml");
+  fs.writeFileSync(file, text);
+  await page.eval(`delete document.querySelector("#proof-status-card").dataset.dkim`);
+  const { root } = await page.send("DOM.getDocument", { depth: -1, pierce: true });
+  const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#eml-upload" });
+  await page.send("DOM.setFileInputFiles", { nodeId, files: [file] });
+  await page.waitFor(`document.querySelector("#proof-status-card").dataset.dkim`, { what: "DKIM read" });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return page.eval(`document.querySelector("#proof-status-card").dataset.claim`);
+}
+
+test("with a PanelRegistry configured the claim Subject is the real blinded commitment, and a dropped email is matched to it", async (t) => {
+  if (skip) return t.skip(skip);
+  await open("?panel=browser-claim-panel&role=sci&seat=1");
+  await page.click("#btn-local-preview");
+  await page.click('.step[data-go="step3"]');
+  assert.equal(await page.eval("document.body.dataset.claimSubject"), "real");
+  const named = await page.text("#challenge-subj");
+  assert.match(named, /^SV-AI-2026-CLAIM:[0-9a-f]{64}$/, "the Subject the circuit reads: prefix and 64 hex of the commitment");
+  assert.match(await page.text("#claim-note"), /exists only in this tab/);
+  assert.match(await page.text("#claim-note"), /no proving artifacts yet \(the trusted setup has not been run\)/);
+  const mailto = await page.eval(`document.querySelector("#mailto-link").getAttribute("href")`);
+  assert.ok(mailto.startsWith("mailto:verify-"), "the mail link is usable with a mail domain");
+  assert.ok(mailto.includes(`subject=${encodeURIComponent(named)}`), "the mail link carries the real Subject");
+
+  // The Subject commits to the seat disclosure: anonymous gives another claim (fresh blinding); switching back
+  // gives the same claim again, so an email already sent still matches.
+  await page.click("#anon-toggle");
+  const anonymous = await page.text("#challenge-subj");
+  assert.match(anonymous, /^SV-AI-2026-CLAIM:[0-9a-f]{64}$/);
+  assert.notEqual(anonymous, named);
+  await page.click("#anon-toggle");
+  assert.equal(await page.text("#challenge-subj"), named);
+  // Another seat is another claim; the same seat again is the same claim.
+  await page.eval(`(() => { const s = document.querySelector("#seat-select"); s.value = "2"; s.onchange(); })()`);
+  assert.notEqual(await page.text("#challenge-subj"), named);
+  await page.eval(`(() => { const s = document.querySelector("#seat-select"); s.value = "1"; s.onchange(); })()`);
+  assert.equal(await page.text("#challenge-subj"), named);
+
+  // A signed email carrying this ballot's Subject is recognised, but nothing is proven and nothing can seal.
+  assert.equal(await dropEml(signedClaimEmail(named)), "current");
+  const status = await page.text("#proof-status-text");
+  assert.match(status, /DKIM signature read; no proof yet\. Signed by uni-a\.example\.org \(selector sel1, relaxed canonicalisation\), From seat1@uni-a\.example\.org/);
+  assert.match(status, /Its Subject is this ballot's claim, shown in this tab\./);
+  assert.match(status, /nothing was proven and this cannot seal/);
+  assert.doesNotMatch(status, /not sent from your seat's domain/);
+  assert.equal(await page.eval(`document.querySelector("#proof-status-card").dataset.proofStatus`), "failed");
+  assert.equal(await page.eval(`document.querySelector("#cast-vote-btn").disabled`), true);
+  // The same email after switching to anonymous: a claim of this tab, but not of the ballot as set now.
+  await page.click("#anon-toggle");
+  assert.equal(await dropEml(signedClaimEmail(named)), "other");
+  await page.click("#anon-toggle");
+  // A claim Subject this tab never showed: its blinding is not here.
+  assert.equal(await dropEml(signedClaimEmail(`SV-AI-2026-CLAIM:${"ab".repeat(32)}`)), "unknown");
+  assert.match(await page.text("#proof-status-text"), /not a claim shown in this tab/);
+  assert.deepEqual(page.errors, []);
+});
+
+test("without a PanelRegistry the demo panel keeps the labelled DEMO Subject", async (t) => {
+  if (skip) return t.skip(skip);
+  await open("?panel=ai-2026-q4&role=sci&seat=1");
+  await page.click("#btn-local-preview");
+  await page.click('.step[data-go="step3"]');
+  assert.equal(await page.eval("document.body.dataset.claimSubject"), "demo");
+  assert.match(await page.text("#challenge-subj"), /^SV-AI-2026-CLAIM:DEMO:seat=1:lane=sci:anon=0:coi=0$/);
+  assert.match(await page.text("#claim-note"), /no deployed PanelRegistry/);
   assert.deepEqual(page.errors, []);
 });

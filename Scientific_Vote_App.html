@@ -1127,6 +1127,7 @@ pre.receipt{background:var(--surface);border:1px solid var(--line-firm);border-r
                         <button type="button" class="copy-chip" id="copy-subj-btn">Copy Subject</button>
                       </div>
                     </div>
+                    <p style="font-size:.78rem;color:var(--muted)" id="claim-note"></p>
 
                     <!-- Native Webmail & Mail Client Launchers (Gmail, Outlook, Apple Mail) -->
                     <div class="mail-launcher-section">
@@ -1516,6 +1517,7 @@ import { castFromBundle, CastQueue, CastQueueError, confirmOnChain, describeRece
 import { boardCounts, resultGroups, SOURCE, sourceLabel, tallyBallots, WEIGHT_MULT } from "./zk-email/client/src/results-tally.js";
 import { kycCheckpoint } from "./zk-email/client/src/kyc-hook.js";
 import { dkimSignedData } from "./zk-email/client/src/dkim-canonical.js";
+import { ClaimBook, SUBJECT_PREFIX } from "./zk-email/client/src/claim.js";
 import { WebCryptoKeyManager } from "./zk-email/client/src/webcrypto-key-manager.js";
 
 const DEFAULT_PANEL_ID = "ai-2026-q4";
@@ -1658,6 +1660,9 @@ async function startApp(m, manifestHash) {
   let lastSubmission = null; // { gas, state (RECEIPT), txHash, note } for the sealed ballot of this session
   let lastKyc = null; // the KYC hook's answer (no-op in v1)
   let relayMethods = { passkey: true, google: false };
+  // Claims shown in this tab, by Subject (client/src/claim.js). The blinding never leaves this tab, so an email
+  // can only be turned into a proof in the tab that showed its Subject.
+  const claimBook = new ClaimBook();
   let challengeId = newChallengeId();
   const relay = ZK_RELAY_URL ? new RelayAccount(ZK_RELAY_URL) : null;
   const roleFromUrl = params.get("role");
@@ -2242,17 +2247,33 @@ async function startApp(m, manifestHash) {
   }
   ["#stk-org", "#stk-role", "#stk-coi"].forEach((id) => ($(id).oninput = updateStkSummary));
 
-  // Claim email. Production Subject: `SV-AI-2026-CLAIM:<64 hex>` (circuits/scripts/inputs.js claimSubject()),
-  // which needs the browser prover bundle and a private blinding that never leaves the browser (later
-  // slice). A demo build shows a readable DEMO subject instead, without the seat for an anonymous claim.
+  // Claim email. With the panel's deployed PanelRegistry (manifest config.chain_id and registry_address) the
+  // Subject is the real claim `SV-AI-2026-CLAIM:<64 hex>`: client/src/claim.js, the commitment inputs.js and the
+  // circuit use, over this lane's ballot key, the seat disclosure (0 when anonymous), the election and the
+  // registry, blinded with a random value that exists only in this tab. Without a registry, a demo build shows a
+  // readable DEMO subject instead (no seat for an anonymous claim); otherwise there is no Subject.
+  function currentClaim() {
+    if (!CHAIN_CONNECTED || !inCircuit(chosenLane) || !pubkeyHex) return null;
+    return claimBook.claimFor({ pubkeyHex, publicSeatId: currentPublicSeatId(), coiFlag: laneCoiFlag(chosenLane), electionEpoch: ELECTION_EPOCH, chainId: CHAIN_ID, verifyingContract: REGISTRY_ADDRESS });
+  }
   function updateChallenge() {
     const coiFlag = laneCoiFlag(chosenLane) ?? 0;
     const toAddr = `verify-${challengeId}@${MAIL_DOMAIN_SHOWN}`;
-    const subjStr = DEMO_MODE
-      ? `SV-AI-2026-CLAIM:DEMO:seat=${isAnonymous ? "withheld" : selectedSeat[chosenLane] ?? "none"}:lane=${chosenLane}:anon=${isAnonymous ? 1 : 0}:coi=${coiFlag}`
-      : null;
+    const claim = currentClaim();
+    let subjStr = null;
+    let note = "";
+    if (claim) {
+      subjStr = claim.subject;
+      note = "This Subject commits to this lane's ballot key, your seat disclosure and this panel's PanelRegistry, blinded with a random value that exists only in this tab: keep the tab open, or the email cannot be turned into a proof.";
+      if (DEMO_MODE) note += " This panel has no proving artifacts yet (the trusted setup has not been run), so no proof can be made from the email yet.";
+    } else if (DEMO_MODE) {
+      subjStr = `SV-AI-2026-CLAIM:DEMO:seat=${isAnonymous ? "withheld" : selectedSeat[chosenLane] ?? "none"}:lane=${chosenLane}:anon=${isAnonymous ? 1 : 0}:coi=${coiFlag}`;
+      if (inCircuit(chosenLane)) note = "DEMO Subject: this panel has no deployed PanelRegistry (manifest config.chain_id and registry_address), so no real claim can be bound.";
+    }
+    document.body.dataset.claimSubject = claim ? "real" : subjStr ? "demo" : "none";
     $("#challenge-to").textContent = toAddr;
-    $("#challenge-subj").textContent = subjStr || "Not available yet: the claim commitment needs the browser prover bundle (later slice).";
+    $("#challenge-subj").textContent = subjStr || "Not available: this panel has no deployed PanelRegistry, so no claim can be bound yet.";
+    $("#claim-note").textContent = note;
     const mailtoUri = subjStr ? `mailto:${toAddr}?subject=${encodeURIComponent(subjStr)}&body=` : "";
     const usable = Boolean(subjStr && ZK_MAIL_DOMAIN);
     const links = {
@@ -2498,9 +2519,10 @@ async function startApp(m, manifestHash) {
     await completeVerification("personhood-demo", null, proofEpoch);
   };
   // A signed .eml (the received copy, which carries the server's DKIM-Signature): the DKIM canonicaliser
-  // (zk-email/client/src/dkim-canonical.js) rebuilds the bytes the mail server signed and reports what it found.
-  // The file never leaves this browser. Turning those bytes into a proof still needs the browser input builder and
-  // the proving artifacts of the trusted setup, so nothing is proven here and sealing stays disabled.
+  // (zk-email/client/src/dkim-canonical.js) rebuilds the bytes the mail server signed, and the Subject is looked up
+  // among the claims shown in this tab. The file never leaves this browser. Turning it into a proof still needs
+  // the panel's published audit lists and DKIM key snapshot and the proving artifacts of the trusted setup, so
+  // nothing is proven here and sealing stays disabled.
   $("#eml-upload").onchange = async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -2515,10 +2537,22 @@ async function startApp(m, manifestHash) {
       const seat = seatOf(chosenLane);
       const fromDomain = String(d.fromAddress || "").split("@")[1] || "";
       const otherDomain = seat && seat.mail_domain && fromDomain.toLowerCase() !== seat.mail_domain ? ` It was not sent from your seat's domain (@${seat.mail_domain}).` : "";
+      // Which claim the Subject carries: this ballot's (as set now), an earlier one of this tab, or none of ours.
+      const claim = currentClaim();
+      const known = claimBook.bySubject(d.subject);
+      const match = known && known === claim ? "current" : known ? "other" : String(d.subject || "").trim().startsWith(SUBJECT_PREFIX) ? "unknown" : "none";
+      const claimText = {
+        current: " Its Subject is this ballot's claim, shown in this tab.",
+        other: " Its Subject is a claim shown earlier in this tab for another lane, seat disclosure or key, so it cannot prove the ballot as it is set now.",
+        unknown: " Its Subject is not a claim shown in this tab, so the blinding it needs is not here and it cannot prove this ballot.",
+        none: " Its Subject is not a claim Subject.",
+      }[match];
       card.dataset.dkim = "parsed";
-      $("#proof-status-text").innerHTML = `<b>DKIM signature read; no proof yet.</b> Signed by ${esc(d.dkim.domain)} (selector ${esc(d.dkim.selector)}, relaxed canonicalisation), From ${esc(d.fromAddress)}, Subject ${esc(d.subject || "none")}.${esc(otherDomain)} Proving still needs the browser input builder and the proving artifacts of the trusted setup, so nothing was proven and this cannot seal.`;
+      card.dataset.claim = match;
+      $("#proof-status-text").innerHTML = `<b>DKIM signature read; no proof yet.</b> Signed by ${esc(d.dkim.domain)} (selector ${esc(d.dkim.selector)}, relaxed canonicalisation), From ${esc(d.fromAddress)}, Subject ${esc(d.subject || "none")}.${esc(otherDomain)}${esc(claimText)} Proving still needs the panel's published audit lists and DKIM key snapshot and the proving artifacts of the trusted setup, so nothing was proven and this cannot seal.`;
     } catch (err) {
       card.dataset.dkim = "refused";
+      card.dataset.claim = "none";
       $("#proof-status-text").innerHTML = `<b>No proof.</b> This email cannot be used: ${esc(err.message)}.`;
     }
     updateCastState();
