@@ -183,6 +183,8 @@ test("a configured address shows with its explorer link; the other slots keep th
   const addr = "0x" + "ab".repeat(20);
   const d = copy(deployments);
   d.networks.sepolia.contracts.panel_registry = addr;
+  d.networks.sepolia.contracts.groth16_verifier = null;
+  d.networks.sepolia.contracts.dao_vault = null;
   assert.deepEqual(validateDeployments(d), []);
   const html = renderContracts(d);
   assert.match(html, new RegExp(`<td data-network="sepolia" data-contract="panel_registry"><a class="addr" href="https://sepolia\\.etherscan\\.io/address/${addr}"[^>]*>${addr}</a></td>`));
@@ -197,8 +199,9 @@ test("the website and the panel manifest must name the same contracts on the man
   const m = copy(manifest);
   m.config.chain_id = 11155111;
   m.config.registry_address = addr;
+  const siteReg = deployments.networks.sepolia.contracts.panel_registry;
   assert.deepEqual(manifestMismatches(deployments, m), [
-    `${m.panel_id}: config.registry_address (${addr}) differs from the site's sepolia.panel_registry (null)`,
+    `${m.panel_id}: config.registry_address (${addr}) differs from the site's sepolia.panel_registry (${siteReg})`,
   ]);
   const d = copy(deployments);
   d.networks.sepolia.contracts.panel_registry = addr.toUpperCase().replace("0X", "0x");
