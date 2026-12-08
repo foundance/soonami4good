@@ -82,7 +82,7 @@ for (const page of SITE.pages) {
     }
   });
 
-  test(`${page}: contract slots for Sepolia and mainnet say "not deployed"; no address is invented`, () => {
+  test(`${page}: contract slots show DEMO Sepolia addresses; mainnet stays undeployed`, () => {
     const html = read(page);
     const json = html.match(/<script type="application\/json" id="deployments">([\s\S]*?)<\/script>/g);
     assert.equal(json.length, 1, "one JSON block for the addresses");
@@ -94,19 +94,27 @@ for (const page of SITE.pages) {
     for (const net of Object.values(d.networks)) {
       assert.deepEqual(Object.keys(net.contracts), ["panel_registry", "groth16_verifier", "dao_vault"]);
     }
-    // State on 2026-12-08: nothing has been broadcast to Sepolia or mainnet. Change this together with the first
-    // real, verified deployment, never before it.
+        // State on 2026-12-08: DEMO Sepolia broadcast only (DevSetup verifier + DemoSafeTreasury). Mainnet stays null.
     const configured = new Set(configuredAddresses(d).map((c) => c.address.toLowerCase()));
-    assert.equal(configured.size, 0, "no contract is deployed yet, so every slot is null");
+    assert.equal(configured.size, 3, "Sepolia demo has panel_registry, groth16_verifier, dao_vault");
+    assert.equal(d.networks.mainnet.contracts.panel_registry, null);
+    assert.equal(d.networks.mainnet.contracts.groth16_verifier, null);
+    assert.equal(d.networks.mainnet.contracts.dao_vault, null);
+    assert.match(d.note, /DEMO|not a trusted setup/i);
     const cells = [...html.matchAll(/<td data-network="(sepolia|mainnet)" data-contract="([a-z0-9_]+)">([\s\S]*?)<\/td>/g)];
     assert.equal(cells.length, 6, "three contracts on two networks");
     for (const [, net, contract, body] of cells) {
-      if (d.networks[net].contracts[contract] === null) assert.match(body, net === "sepolia" ? /Not yet deployed/ : /Reserved: not deployed/);
+      const addr = d.networks[net].contracts[contract];
+      if (addr === null) assert.match(body, net === "sepolia" ? /Not yet deployed/ : /Reserved: not deployed/);
+      else {
+        assert.match(body, new RegExp(addr, "i"), `${net}.${contract} cell links the configured address`);
+        assert.match(body, /sepolia\.etherscan\.io\/address\//i);
+      }
     }
     for (const [addr] of html.matchAll(/0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g)) {
       assert.ok(configured.has(addr.toLowerCase()), `address ${addr} on the page is not a configured deployment`);
     }
-    assert.match(html, /Nothing has been deployed to Sepolia or to mainnet yet/);
+    assert.match(html, /DEMO|demo \/ not production|not a trusted setup/i);
   });
 
   test(`${page}: the generated regions match the manifest and deployments.json (run npm run web:sync)`, () => {

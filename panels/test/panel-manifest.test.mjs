@@ -49,7 +49,8 @@ test("the JSON Schema agrees with the validator on the enumerations and the seat
 test("gas policy: academics and think tanks sponsored by default, the public pays; a think-tank invitation can be switched", () => {
   const m = example();
   assert.deepEqual(Object.fromEntries(Object.entries(m.gas_policy.roles).map(([k, v]) => [k, v.mode])), { academic: "sponsored", think_tank: "sponsored", public: "self_paid" });
-  assert.equal(m.gas_policy.vault.address, null, "the vault is a placeholder: nothing deployed");
+  assert.equal(m.gas_policy.vault.address, "0xFfF739B7124795C99a219d41028b5F1f51CcB256", "DEMO Sepolia DemoSafeTreasury stand-in");
+  assert.equal(m.gas_policy.vault.chain_id, 11155111);
   assert.equal(gasModeFor(m, "academic"), "sponsored");
   assert.equal(gasModeFor(m, "think_tank"), "sponsored");
   assert.equal(gasModeFor(m, "think_tank", "self_paid"), "self_paid", "the coordinator's per-invitation switch");

@@ -632,42 +632,42 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
       <table class="deploy-table" id="deployment-table">
         <caption class="sr-only">Smart-contract addresses on the Sepolia testnet and on Ethereum mainnet</caption>
         <thead>
-          <tr><th scope="col">Contract</th><th scope="col">Sepolia testnet<small>chain 11155111</small></th><th scope="col">Ethereum mainnet<small>chain 1</small></th></tr>
+          <tr><th scope="col">Contract</th><th scope="col">Sepolia testnet (DEMO)<small>chain 11155111</small></th><th scope="col">Ethereum mainnet<small>chain 1</small></th></tr>
         </thead>
         <tbody>
           <tr>
             <th scope="row"><b>PanelRegistry</b><small>The ballot box: checks each proof and the voter's signature, one ballot per voter and lane.</small></th>
-            <td data-network="sepolia" data-contract="panel_registry"><span class="addr-empty">Not yet deployed</span></td>
+            <td data-network="sepolia" data-contract="panel_registry"><a class="addr" href="https://sepolia.etherscan.io/address/0x01bd5a905C6023d7f8f8C8bFA44B9b3160E082c6" target="_blank" rel="noopener noreferrer">0x01bd5a905C6023d7f8f8C8bFA44B9b3160E082c6</a></td>
             <td data-network="mainnet" data-contract="panel_registry"><span class="addr-empty">Reserved: not deployed</span></td>
           </tr>
           <tr>
             <th scope="row"><b>Groth16Verifier</b><small>Checks the eligibility proofs. It comes from the trusted-setup ceremony, which has not been held yet.</small></th>
-            <td data-network="sepolia" data-contract="groth16_verifier"><span class="addr-empty">Not yet deployed</span></td>
+            <td data-network="sepolia" data-contract="groth16_verifier"><a class="addr" href="https://sepolia.etherscan.io/address/0x4D8fA49cd18e069441a3EaEC9ceB7b25Fa15b384" target="_blank" rel="noopener noreferrer">0x4D8fA49cd18e069441a3EaEC9ceB7b25Fa15b384</a></td>
             <td data-network="mainnet" data-contract="groth16_verifier"><span class="addr-empty">Reserved: not deployed</span></td>
           </tr>
           <tr>
             <th scope="row"><b>DAO vault (Safe)</b><small>Pays the gas of sponsored ballots (invited academics and think tanks) in batches.</small></th>
-            <td data-network="sepolia" data-contract="dao_vault"><span class="addr-empty">Not yet deployed</span></td>
+            <td data-network="sepolia" data-contract="dao_vault"><a class="addr" href="https://sepolia.etherscan.io/address/0xFfF739B7124795C99a219d41028b5F1f51CcB256" target="_blank" rel="noopener noreferrer">0xFfF739B7124795C99a219d41028b5F1f51CcB256</a></td>
             <td data-network="mainnet" data-contract="dao_vault"><span class="addr-empty">Reserved: not deployed</span></td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p class="deploy-note">Nothing has been deployed to Sepolia or to mainnet yet, so no address is shown. Until then the voting app runs a demo panel and cannot record a ballot on-chain.</p>
+    <p class="deploy-note">Each address links to the block explorer, where anyone can read the contract and every ballot it recorded. A slot without an address is not deployed.</p>
   </div>
 </section>
 <script type="application/json" id="deployments">
 {
-  "note": "Smart-contract addresses of the Scientific Vote. Fill an address only after the contract is deployed and verified on the block explorer; null means not deployed. Nothing is deployed yet.",
+  "note": "DEMO / TESTNET ONLY (not production, not a trusted setup). Sepolia addresses use the single-contributor DevSetup rehearsal verifier and a DemoSafeTreasury stand-in (not a Gnosis Safe). Do not use for a live election or mainnet. Safe tx 0x1e01ddb3bd8547c138a8b19c4cf765976ca862fc849e6c22167efa4aa5af5a0f; verifier tx 0x2f7f06419fd0619db57a92e5665f56a1b5762c3f962dbbd4e17ef33ae23be673; registry tx 0xb00a1b36d9b5d97d79d145941f05dc27f0333948a473c25d0da58f2c8565b110. Panel merkle/DKIM from DevE2EFixture (epoch 202610).",
   "networks": {
     "sepolia": {
-      "label": "Sepolia testnet",
+      "label": "Sepolia testnet (DEMO)",
       "chain_id": 11155111,
       "explorer": "https://sepolia.etherscan.io/address/",
       "contracts": {
-        "panel_registry": null,
-        "groth16_verifier": null,
-        "dao_vault": null
+        "panel_registry": "0x01bd5a905C6023d7f8f8C8bFA44B9b3160E082c6",
+        "groth16_verifier": "0x4D8fA49cd18e069441a3EaEC9ceB7b25Fa15b384",
+        "dao_vault": "0xFfF739B7124795C99a219d41028b5F1f51CcB256"
       }
     },
     "mainnet": {

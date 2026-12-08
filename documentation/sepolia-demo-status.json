@@ -1,0 +1,25 @@
+{
+  "demo": true,
+  "label": "demo / not production / not a trusted setup",
+  "host_ip": "5.222.21.159",
+  "dns_needed": "A rationalprocess.soonami.io -> 5.222.21.159 (currently 217.160.5.215)",
+  "contracts": {
+    "panel_registry": "0x01bd5a905C6023d7f8f8C8bFA44B9b3160E082c6",
+    "groth16_verifier": "0x4D8fA49cd18e069441a3EaEC9ceB7b25Fa15b384",
+    "dao_vault": "0xFfF739B7124795C99a219d41028b5F1f51CcB256"
+  },
+  "txs": {
+    "demo_safe_treasury": "0x1e01ddb3bd8547c138a8b19c4cf765976ca862fc849e6c22167efa4aa5af5a0f",
+    "groth16_verifier": "0x2f7f06419fd0619db57a92e5665f56a1b5762c3f962dbbd4e17ef33ae23be673",
+    "panel_registry": "0xb00a1b36d9b5d97d79d145941f05dc27f0333948a473c25d0da58f2c8565b110"
+  },
+  "panel": {
+    "panel_id": "ai-2026-q4",
+    "election_epoch": 202610,
+    "panel_merkle_root": "0x290e330cf0e4b37c7752219818e9d96e4768dc89be567a1bff15f79f23029efe",
+    "dkim_key_hash": "0x1bfeff147b59299b3f6dbd29e9d181bcb5163269f84ee5fc9310142c286271c1",
+    "dkim_key_root": "0x23419a68f6f12dfd1e204d78bc13b6b6a77fe1b5a52f5033801bd07d8fd95f54",
+    "voting_closes_at": 1799321402,
+    "leaf_scheme": "DevE2EFixture / circuits buildPanelTree demo enrolment root (seat 7 e2e). Matches rehearsal zkey public signals."
+  }
+}
