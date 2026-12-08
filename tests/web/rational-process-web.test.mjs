@@ -1,6 +1,6 @@
 // rational-process-web: the panel statements are the main content and come from the panel manifest, the hero leads
-// to the voting app, and the Sepolia testnet and mainnet contract slots say "not deployed" until a real deployment
-// (no address is invented). The generated regions of both pages must match their sources (npm run web:sync).
+// to the statements (voting app CTA in the top nav), and the Sepolia testnet and mainnet contract slots say "not deployed" until a real deployment
+// (no address is invented). The generated regions of every site page must match their sources (npm run web:sync).
 // No browser needed. Run from the repository root: npm run test:web
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -51,25 +51,30 @@ for (const page of SITE.pages) {
     assert.ok(hrefs(section).includes(APP), "the statements lead into the voting app");
   });
 
-  test(`${page}: the hero offers accessible navigation to the statements and the voting app`, () => {
+  test(`${page}: the hero offers accessible navigation to the statements (voting app CTA is only in the top nav)`, () => {
     const html = read(page);
     assert.match(html, /<body>\s*<a class="skip-link" href="#questions">[^<]+<\/a>/, "a skip link is the first thing in the page");
     const hero = element(html, /<header class="hero[^"]*"[^>]*>[\s\S]*?<\/header>/);
     const nav = element(hero, /<nav class="hero-nav" aria-label="[^"]+">[\s\S]*?<\/nav>/);
     const links = [...nav.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((m) => ({ href: m[1].replace(/&amp;/g, "&"), text: m[2].trim() }));
-    assert.deepEqual(links.map((l) => l.href), ["#questions", APP, `${APP}&view=results`, `${APP}&view=enrol`]);
+    assert.deepEqual(links.map((l) => l.href), ["#questions", `${APP}&view=enrol`]);
     for (const l of links) assert.ok(l.text.length > 3, `link ${l.href} has a descriptive text`);
     assert.match(nav, /<ul>[\s\S]*<\/ul>/, "the links are a list, announced with their count");
+    assert.equal(links.filter((l) => l.href === APP).length, 0, "hero does not duplicate the Voting app primary CTA");
+    assert.doesNotMatch(nav, /class="btn[^"]*"[^>]*href="\.\/app\//, "no voting-app button in the hero");
     const labels = [...html.matchAll(/<nav [^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
     assert.equal(new Set(labels).size, labels.length, `every navigation landmark has its own label: ${labels.join(", ")}`);
     assert.equal([...html.matchAll(/<nav(?![^>]*aria-label=)[^>]*>/g)].length, 0, "no unlabelled navigation landmark");
   });
 
-  test(`${page}: the header and footer lead to the statements, the voting app, its live results and the contracts`, () => {
+  test(`${page}: the header keeps one Voting app CTA; statements and contracts stay reachable`, () => {
     const html = read(page);
     const nav = element(html, /<nav class="top-actions"[\s\S]*?<\/nav>/);
     const links = hrefs(nav);
-    for (const target of ["#questions", APP, `${APP}&view=results`, "#contracts"]) assert.ok(links.includes(target), `header links to ${target}`);
+    for (const target of ["#questions", APP, "#contracts"]) assert.ok(links.includes(target), `header links to ${target}`);
+    const primary = [...nav.matchAll(/<a class="btn[^"]*" href="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+    assert.deepEqual(primary, [APP], "exactly one primary button in the top nav: Voting app");
+    assert.equal(links.filter((h) => h === APP).length, 1, "Voting app href appears once in the top nav");
     assert.ok(hrefs(element(html, /<footer>[\s\S]*?<\/footer>/)).includes(APP), "footer links to the voting app");
     for (const h of hrefs(html).filter((x) => x.startsWith("./app"))) assert.ok(h.startsWith(APP), `app link ${h} names the panel`);
     for (const h of hrefs(html).filter((x) => x.startsWith("#") && x.length > 1)) {
@@ -189,6 +194,6 @@ test("generated regions: only the marked text changes, and every page carries ev
   assert.throws(() => readRegion(page + "\n" + page, "demo"), /exactly one generated region "demo", found 2/);
 });
 
-test("deployments.json and both pages live in the site folder", () => {
+test("deployments.json and every site page live in the site folder", () => {
   for (const f of [SITE.deployments, ...SITE.pages]) assert.ok(fs.existsSync(path.join(REPO_ROOT, SITE.dir, f)), f);
 });

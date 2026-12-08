@@ -14,7 +14,7 @@ export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url
 /** The site: its folder, its pages, the panel it presents and where the voting app is (relative links). */
 export const SITE = Object.freeze({
   dir: "rational-process-web",
-  pages: Object.freeze(["index.html", "landing-v2.html"]),
+  pages: Object.freeze(["index.html", "landing-v2.html", "index-v3.html"]),
   panelId: "ai-2026-q4",
   appBase: "./app/",
   deployments: "deployments.json",

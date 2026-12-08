@@ -35,17 +35,15 @@ const CONTRACT_INFO = {
 };
 const PLACEHOLDER = { sepolia: "Not yet deployed", mainnet: "Reserved: not deployed" };
 
-/** Short lede and the accessible navigation of the hero: the statements, the voting app, live results, enrolment. */
+/** Short lede and the hero's way into the statements. The voting app CTA lives in the top nav only (one place). */
 export function renderHeroPanel(site, manifest) {
   const n = manifest.questions.length;
   const link = (cls, href, text) => `    <li><a class="${cls}" href="${escapeHtml(href)}">${escapeText(text)}</a></li>`;
   return [
     `<p class="hero-panel-lede">${escapeText(`${numberWord(n, { capital: true })} statements on ${manifest.topic}, answered side by side by ${numberWord(manifest.lanes.length)} groups.`)}</p>`,
-    `<nav class="hero-nav" aria-label="Panel statements and voting app">`,
+    `<nav class="hero-nav" aria-label="Panel statements">`,
     `  <ul>`,
     link("btn", "#questions", `Read the ${numberWord(n)} statements`),
-    link("btn ghost", appHref(site), "Open the voting app"),
-    link("hero-link", appHref(site, "results"), "Live results"),
     link("hero-link", appHref(site, "enrol"), "Enrol for anonymous voting"),
     `  </ul>`,
     `</nav>`,
@@ -147,7 +145,7 @@ export function renderStyles() {
 .skip-link{position:absolute;left:12px;top:-80px;z-index:50;background:var(--paper);color:var(--ink);font-weight:600;
   padding:10px 16px;border:2px solid var(--warm);border-radius:8px;text-decoration:none}
 .skip-link:focus{top:12px}
-/* Hero: the panel in one line and the way into the voting app */
+/* Hero: the panel in one line and the way into the statements (voting app CTA is in the top nav) */
 .hero-panel-lede{color:var(--dim);font-size:clamp(1rem,1.8vw,1.18rem);line-height:1.5;max-width:60ch}
 .hero-nav ul{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;list-style:none;margin:0;padding:0}
 .hero-link{color:var(--bright);font-weight:600;text-decoration:underline;text-underline-offset:4px;padding:8px 2px}
