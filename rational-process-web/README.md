@@ -1,8 +1,8 @@
 # rational-process-web
 
 The public site of The Rational Process: `index.html` (the campaign page), `landing-v2.html` (the alternative
-design; `index.html?hero=v2` now redirects there), and `index-v3.html` (a calmer layout variant with the same
-content model). All are static, self-contained pages: no external scripts, fonts or images, no cookies, no
+design; `index.html?hero=v2` now redirects there), and `index-v3.html` (the same navbar and
+page as `index.html`, with the earlier compact hero: the five statements in a card beside the message). All are static, self-contained pages: no external scripts, fonts or images, no cookies, no
 tracking. Tested by `npm run test:web` (repository root).
 
 ## What a visitor sees first
@@ -22,7 +22,7 @@ markers: change the source and run `npm run web:sync`. Everything outside the ma
 
 | Region | Content | Source |
 |---|---|---|
-| `hero-panel` | the hero's one-line summary and link to the statements | `panels/ai-2026-q4/manifest.json` (topic, number of statements and groups) |
+| `hero-panel` | the hero's one-line summary and link to the statements; in `index-v3.html`, the questions card with the five statements | `panels/ai-2026-q4/manifest.json` (topic, number of statements and groups; the statements themselves for `index-v3.html`) |
 | `panel-statements` | the content of the `#questions` section | the same manifest: `intro`, `questions`, `answer_format`, `lanes`, `status` |
 | `contracts` | the `#contracts` section and the `#deployments` JSON block | `rational-process-web/deployments.json` |
 | `styles` | the CSS of the blocks above | `scripts/web/render.mjs` |

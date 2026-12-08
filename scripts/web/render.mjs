@@ -50,6 +50,22 @@ export function renderHeroPanel(site, manifest) {
   ].join("\n");
 }
 
+/**
+ * index-v3 hero: the compact questions card of the earlier hero, filled with the panel's statements (word for word
+ * from the manifest). The message sits next to it in the page's own markup.
+ */
+export function renderHeroQuestions(manifest) {
+  const qs = manifest.questions;
+  const pad = Math.max(2, String(qs.length).length);
+  return [
+    `<p class="qlabel" id="qhead">${escapeText(`${numberWord(qs.length, { capital: true })} statements on ${manifest.topic}`)}</p>`,
+    `<ol class="qlist">`,
+    ...qs.map((q, i) =>
+      `  <li data-question-id="${escapeHtml(q.id)}"><span class="qn">${String(i + 1).padStart(pad, "0")}</span><span class="qt">${escapeText(q.text)}</span></li>`),
+    `</ol>`,
+  ].join("\n");
+}
+
 /** The panel's statements, how they are answered and by whom, its status, and the way into the voting app. */
 export function renderPanelStatements(site, manifest) {
   const qs = manifest.questions;

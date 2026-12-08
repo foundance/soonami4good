@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { SITE, REPO_ROOT, loadSources, readPage, renderRegions, syncPage } from "../../scripts/web/site.mjs";
+import { QUESTIONS_HERO_PAGES, SITE, REPO_ROOT, loadSources, readPage, renderRegions, syncPage } from "../../scripts/web/site.mjs";
 import { configuredAddresses, manifestMismatches, validateDeployments } from "../../scripts/web/deployments.mjs";
 import { appHref, renderContracts } from "../../scripts/web/render.mjs";
 import { readRegion, regionNames, replaceRegion } from "../../scripts/web/regions.mjs";
@@ -112,7 +112,7 @@ for (const page of SITE.pages) {
   test(`${page}: the generated regions match the manifest and deployments.json (run npm run web:sync)`, () => {
     const html = read(page);
     assert.deepEqual(regionNames(html), ["styles", "hero-panel", "panel-statements", "contracts"]);
-    assert.equal(syncPage(html, renderRegions(sources)), html);
+    assert.equal(syncPage(html, renderRegions(sources, SITE, page)), html);
   });
 
   test(`${page}: stays a static page without external requests, em dashes or broken punctuation`, () => {
@@ -122,6 +122,33 @@ for (const page of SITE.pages) {
     assert.doesNotMatch(html, /\ssrc="https?:/i, "no external images");
     assert.doesNotMatch(html, /\u2014/, "no em dash");
     assert.doesNotMatch(html, / , {2}/, "no ' ,  ' left over from an earlier em dash replacement");
+  });
+}
+
+for (const page of QUESTIONS_HERO_PAGES) {
+  test(`${page}: the hero is the compact questions card (the five statements) beside the message`, () => {
+    const html = read(page);
+    const hero = element(html, /<header class="hero[^"]*"[^>]*>[\s\S]*?<\/header>/);
+    const card = element(hero, /<aside class="hero-card"[^>]*>[\s\S]*?<\/aside>/);
+    assert.match(card, /<!-- generated:hero-panel /, "the card's statements are generated from the manifest");
+    const items = [...card.matchAll(/<li data-question-id="([^"]+)"><span class="qn">[^<]*<\/span><span class="qt">([^<]*)<\/span><\/li>/g)];
+    assert.equal(manifest.questions.length, 5);
+    assert.deepEqual(items.map((m) => m[1]), manifest.questions.map((q) => q.id), "all five statements, in the manifest's order");
+    assert.deepEqual(items.map((m) => decode(m[2])), manifest.questions.map((q) => q.text), "the manifest's exact wording");
+    const message = element(hero, /<div class="hero-main">[\s\S]*?<\/div>\s*<\/div>\s*<div class="partnerstrip">/);
+    assert.match(message, /<h1>[\s\S]*<\/h1>/, "the message sits beside the questions card");
+    assert.ok(hero.indexOf(card) < hero.search(/<h1>/), "the questions card comes before the message (left on desktop, above on mobile)");
+    assert.doesNotMatch(hero, /class="big">42</, "no Why 42 card in the index-v3 hero");
+    assert.equal([...hero.matchAll(/href="\.\/app\/?[^"]*"/g)].filter((m) => m[0] === `href="${APP}"`).length, 0, "no Voting app button in the hero");
+  });
+
+  test(`${page}: the navbar and the sections below the hero match index.html`, () => {
+    const v3 = read(page);
+    const idx = read("index.html");
+    const topbar = (h) => element(h, /<div class="topbar">[\s\S]*?\n<\/div>\n/);
+    assert.equal(topbar(v3), topbar(idx), "same top navigation");
+    const below = (h) => h.slice(h.indexOf('<main id="main">'));
+    assert.equal(below(v3), below(idx), "same main content, contracts and footer");
   });
 }
 

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { manifestPath, validatePanelManifest } from "../../panels/panel-manifest.mjs";
 import { manifestMismatches, validateDeployments } from "./deployments.mjs";
 import { regionNames, replaceRegion } from "./regions.mjs";
-import { renderContracts, renderHeroPanel, renderPanelStatements, renderStyles } from "./render.mjs";
+import { renderContracts, renderHeroPanel, renderHeroQuestions, renderPanelStatements, renderStyles } from "./render.mjs";
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -38,12 +38,19 @@ export function loadSources(root = REPO_ROOT, site = SITE) {
   return { manifest, deployments };
 }
 
-/** Text of every generated region, with the note kept in its begin marker. */
-export function renderRegions({ manifest, deployments }, site = SITE) {
+/**
+ * Pages whose hero-panel region is the compact questions card (the five statements) instead of the one-line
+ * summary and link. The page keeps its own message next to the card.
+ */
+export const QUESTIONS_HERO_PAGES = Object.freeze(["index-v3.html"]);
+
+/** Text of every generated region, with the note kept in its begin marker. `page` picks the hero variant. */
+export function renderRegions({ manifest, deployments }, site = SITE, page) {
+  const questionsHero = QUESTIONS_HERO_PAGES.includes(page);
   const fromManifest = `npm run web:sync; source: ${manifestPath(site.panelId)}`;
   return {
     styles: { note: "npm run web:sync; source: scripts/web/render.mjs", body: renderStyles() },
-    "hero-panel": { note: fromManifest, body: renderHeroPanel(site, manifest) },
+    "hero-panel": { note: fromManifest, body: questionsHero ? renderHeroQuestions(manifest) : renderHeroPanel(site, manifest) },
     "panel-statements": { note: fromManifest, body: renderPanelStatements(site, manifest) },
     contracts: { note: `npm run web:sync; source: ${site.dir}/${site.deployments}`, body: renderContracts(deployments) },
   };

@@ -7,11 +7,11 @@
 import { SITE, loadSources, readPage, renderRegions, syncPage, writePage } from "./web/site.mjs";
 
 const check = process.argv.includes("--check");
-const regions = renderRegions(loadSources());
+const sources = loadSources();
 let stale = 0;
 for (const page of SITE.pages) {
   const { text, eol } = readPage(page);
-  const next = syncPage(text, regions);
+  const next = syncPage(text, renderRegions(sources, SITE, page));
   if (next === text) {
     console.log(`up to date  ${SITE.dir}/${page}`);
   } else if (check) {

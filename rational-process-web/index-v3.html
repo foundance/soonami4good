@@ -292,12 +292,27 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
   .top-actions .btn.sm{order:1}
 }
 
-/* index-v3 visual polish: calmer hero rhythm, stronger primary CTA */
-.hero--v3 .hero-main h1{max-width:22ch}
-.hero--v3 .hero-panel-lede{margin-top:8px}
-.hero--v3 .hero-nav{margin-top:18px}
-.hero--v3 .ctanote{margin-top:16px;color:var(--dim)}
-.hero--v3 .hero-card{border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28)}
+/* index-v3 hero: the compact questions card (the five statements) beside the message, as in the earlier hero.
+   The navbar and everything below the hero are the same as index.html. */
+.hero--v3 .hero-top{display:grid;gap:8px}
+.hero--v3 .hero-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(24px,4vw,56px)}
+.hero--v3 .hero-main{gap:clamp(18px,2.4vw,26px)}
+.hero--v3 .qlabel{font-family:var(--mono);font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;color:var(--bright)}
+.hero--v3 .qlist{display:grid;list-style:none;margin:0;padding:0}
+.hero--v3 .qlist li{display:grid;grid-template-columns:30px 1fr;gap:12px;align-items:baseline;
+  padding-block:13px;border-top:1px solid var(--line-dark)}
+.hero--v3 .qlist li:first-child{border-top:none;padding-top:6px}
+.hero--v3 .qlist li:last-child{padding-bottom:0}
+.hero--v3 .qn{font-family:var(--mono);font-size:.72rem;letter-spacing:.1em;color:#7A9490}
+.hero--v3 .qt{font-family:var(--display);font-weight:600;letter-spacing:-.015em;line-height:1.28;
+  font-size:clamp(1.02rem,1.55vw,1.2rem);color:var(--paper);text-wrap:pretty;animation:qglow 20s infinite}
+.hero--v3 .qlist li:nth-child(2) .qt{animation-delay:4s}
+.hero--v3 .qlist li:nth-child(3) .qt{animation-delay:8s}
+.hero--v3 .qlist li:nth-child(4) .qt{animation-delay:12s}
+.hero--v3 .qlist li:nth-child(5) .qt{animation-delay:16s}
+@keyframes qglow{0%,3%{color:var(--paper)}6%,17%{color:var(--bright)}20%,100%{color:var(--paper)}}
+@media (prefers-reduced-motion:reduce){.hero--v3 .qt{animation:none}}
+@media (max-width:860px){.hero--v3 .hero-grid{grid-template-columns:1fr;gap:22px}}
 @media (max-width:390px){
   .hero--v3 .hero-grid{gap:18px}
   .top-actions .btn.sm{font-size:.86rem;padding:8px 12px}
@@ -377,27 +392,39 @@ footer a.oss-card:hover .oss-ext{color:var(--bright);transform:translate(2px,-2p
 
 <header class="hero hero--v3">
   <div class="wrap">
+    <div class="hero-top">
+      <p class="kicker">Scientific Vote &nbsp;·&nbsp; soonami4good</p>
+      <p class="name">The Rational Process</p>
+    </div>
     <div class="hero-grid">
-      <div class="hero-main">
-        <p class="kicker">Scientific Vote &nbsp;·&nbsp; soonami4good</p>
-        <p class="name">The Rational Process</p>
-        <h1>The most important questions of our time are still contested. <em>Let’s build a process that answers them.</em></h1>
+      <aside class="hero-card" aria-labelledby="qhead">
         <!-- generated:hero-panel (npm run web:sync; source: panels/ai-2026-q4/manifest.json) -->
-        <p class="hero-panel-lede">Five statements on Artificial Intelligence, answered side by side by three groups.</p>
+        <p class="qlabel" id="qhead">Five statements on Artificial Intelligence</p>
+        <ol class="qlist">
+          <li data-question-id="ai-01"><span class="qn">01</span><span class="qt">Artificial intelligence will surpass human capability in virtually every cognitive field within 25 years.</span></li>
+          <li data-question-id="ai-02"><span class="qn">02</span><span class="qt">On balance, AI will create more economic value and employment than it destroys.</span></li>
+          <li data-question-id="ai-03"><span class="qn">03</span><span class="qt">The alignment problem is solvable: humanity can reliably control AI systems more capable than itself.</span></li>
+          <li data-question-id="ai-04"><span class="qn">04</span><span class="qt">There are circumstances under which an AI system should be granted moral status.</span></li>
+          <li data-question-id="ai-05"><span class="qn">05</span><span class="qt">Frontier AI development should be subject to binding international regulation.</span></li>
+        </ol>
+        <!-- /generated:hero-panel -->
+      </aside>
+      <div class="hero-main">
+        <h1>The world deserves answers as close to the truth as possible with current knowledge. <em>How can we get there? Define the process with&nbsp;us.</em></h1>
+        <div class="ctarow">
+          <div class="cta-btns">
+            <a class="btn" href="#take-part">Submit your question</a>
+            <a class="btn ghost" href="#cta-meeting">Get involved</a>
+          </div>
+          <span class="ctanote">One sentence. Thirty seconds. No sign-up.</span>
+        </div>
         <nav class="hero-nav" aria-label="Panel statements">
           <ul>
-            <li><a class="btn" href="#questions">Read the five statements</a></li>
+            <li><a class="hero-link" href="#questions">How the five statements are answered</a></li>
             <li><a class="hero-link" href="./app/?panel=ai-2026-q4&amp;view=enrol">Enrol for anonymous voting</a></li>
           </ul>
         </nav>
-        <!-- /generated:hero-panel -->
-        <p class="ctanote">Have a question of your own for a future panel? <a href="#take-part">Submit it in one sentence</a>. No sign-up.</p>
       </div>
-      <aside class="hero-card" aria-label="Why 42">
-        <p class="big">42</p>
-        <p class="q">And which questions are those?</p>
-        <p class="sub">That is what the 42 stands for. A supercomputer once returned the answer to everything, and then nobody could remember the question. The process is built. The question that matters most has not been asked yet, so we are asking everyone.</p>
-      </aside>
     </div>
     <div class="partnerstrip">
       <span class="plabel">In partnership with</span>
