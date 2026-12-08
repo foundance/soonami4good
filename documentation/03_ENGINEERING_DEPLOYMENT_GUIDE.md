@@ -201,11 +201,14 @@ For enterprise high-availability during the 14-day global voting window, Route 2
 1. Run the relay (`zk-email/relayer`, `docker compose up -d zk-email-broker` with `WORKER_SECRET` in a
    git-ignored `.env`) behind a TLS reverse proxy, e.g. `https://relay.soonami.io` -> `127.0.0.1:8088`.
    An `eth.limo` gateway cannot host it.
-2. Set `BACKEND_API_URL` and `MAIL_DOMAIN` in `wrangler.toml`, then:
+2. Set `BACKEND_API_URL` and `MAIL_DOMAIN` in `wrangler.toml`, sign in to the Cloudflare account that owns
+   the mail domain, then (wrangler 4 needs the environment named; `--env=""` is the top-level worker):
    ```bash
-   npx wrangler secret put WORKER_SECRET   # same value as the relay
-   npx wrangler deploy
+   npx wrangler login && npx wrangler whoami
+   npx wrangler secret put WORKER_SECRET --env=""   # same value as the relay; paste it at the hidden prompt
+   npx wrangler deploy --env=""                     # or --env production for zk-email-verifier-worker-prod
    ```
+   The full sequence is in the comments of `zk-email/relayer/cloudflare/wrangler.toml`.
 3. Worker behaviour and relay endpoints are specified in
    [zk-email/docs/05_RELAYER_AND_DKIM_INFRASTRUCTURE.md](../zk-email/docs/05_RELAYER_AND_DKIM_INFRASTRUCTURE.md).
 

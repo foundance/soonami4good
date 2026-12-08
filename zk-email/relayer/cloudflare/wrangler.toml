@@ -1,18 +1,25 @@
 # Cloudflare Email Worker for the Scientific Vote zk-email flow.
 #
 # NOT DEPLOYED BY CI. Deploy only with the owner's explicit go-ahead:
+#   0. Sign in to the Cloudflare account that will own the mail domain, and check it:
+#        npx wrangler login
+#        npx wrangler whoami
 #   1. Pick a dedicated mail domain/subdomain for verification mail (NOT the soonami.io apex,
 #      whose MX serves real mailboxes) and enable Cloudflare Email Routing on it.
 #   2. Put the relay on a real HTTPS hostname (an ENS gateway such as *.eth.limo cannot
 #      host a server) and set BACKEND_API_URL below.
-#   3. Set the shared secret (same value as the relay's WORKER_SECRET env):
-#        npx wrangler secret put WORKER_SECRET               # dev
-#        npx wrangler secret put WORKER_SECRET --env production
-#      Never put secret values in this file.
-#   4. npx wrangler deploy [--env production]
+#   3. Set the shared secret, the same value as the relay's WORKER_SECRET env. Generate it once
+#      (for example `openssl rand -hex 32`), keep it in a password manager, paste it at the hidden prompt:
+#        npx wrangler secret put WORKER_SECRET --env=""            # top-level worker (zk-email-verifier-worker)
+#        npx wrangler secret put WORKER_SECRET --env production    # zk-email-verifier-worker-prod
+#      Never put secret values in this file, and never reuse a value from git history.
+#   4. npx wrangler deploy --env=""   (or --env production)
+#      Wrangler 4 needs the environment named when several are defined; --env="" is the top-level one.
+#      `npx wrangler deploy --dry-run --env=""` builds the bundle without uploading anything.
 #   5. Email Routing: route verify-*@<MAIL_DOMAIN> (or a catch-all) to this worker.
 #
-# The values below are placeholders; the worker refuses mail until they are real.
+# The values below are placeholders. verify.example.org is a reserved example domain that cannot
+# receive mail, so the worker accepts nothing until MAIL_DOMAIN is the real verification domain.
 
 name = "zk-email-verifier-worker"
 main = "worker.js"

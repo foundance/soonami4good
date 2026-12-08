@@ -43,8 +43,9 @@ Configuration (never commit secret values):
 ```bash
 cd zk-email/relayer/cloudflare
 # [vars] in wrangler.toml: BACKEND_API_URL=https://relay.<your-domain>, MAIL_DOMAIN=<verification mail domain>
-npx wrangler secret put WORKER_SECRET            # same value as the relay's WORKER_SECRET
-npx wrangler deploy                              # owner sign-off required
+npx wrangler login && npx wrangler whoami        # the Cloudflare account that owns the mail domain
+npx wrangler secret put WORKER_SECRET --env=""   # same value as the relay's WORKER_SECRET (hidden prompt)
+npx wrangler deploy --env=""                     # owner sign-off required; --env production for the prod worker
 ```
 
 ---

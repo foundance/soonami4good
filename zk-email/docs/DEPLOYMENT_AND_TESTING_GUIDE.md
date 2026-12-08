@@ -195,7 +195,7 @@ The backend comprises two micro-components:
 Deploy using Wrangler:
 ```bash
 cd zk-email/relayer/cloudflare
-npx wrangler deploy
+npx wrangler deploy --env=""   # wrangler 4: name the environment; full sequence in wrangler.toml
 ```
 
 Configure Cloudflare Email Routing:
