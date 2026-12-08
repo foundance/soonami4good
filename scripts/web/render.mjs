@@ -22,6 +22,14 @@ export function appHref(site, view) {
   return `${site.appBase}?panel=${encodeURIComponent(site.panelId)}${view ? `&view=${encodeURIComponent(view)}` : ""}`;
 }
 
+/**
+ * Label shown right after the text of every link into the voting app while the panel is a demo
+ * (manifest status "demo"), so visitors see that the app is a demo app. Empty for any other status.
+ */
+export function demoTag(manifest) {
+  return manifest?.status === "demo" ? " (demo)" : "";
+}
+
 const STATUS_NOTE = {
   demo: "Demo panel: you can try the voting app, but no ballot is recorded on a blockchain yet.",
   draft: "Draft panel: the statements can still change before voting opens.",
@@ -44,7 +52,7 @@ export function renderHeroPanel(site, manifest) {
     `<nav class="hero-nav" aria-label="Panel statements">`,
     `  <ul>`,
     link("btn", "#questions", `Read the ${numberWord(n)} statements`),
-    link("hero-link", appHref(site, "enrol"), "Enrol for anonymous voting"),
+    link("hero-link", appHref(site, "enrol"), `Enrol for anonymous voting${demoTag(manifest)}`),
     `  </ul>`,
     `</nav>`,
   ].join("\n");
@@ -102,8 +110,8 @@ export function renderPanelStatements(site, manifest) {
     `</div>`,
     `<p class="panel-status">${escapeText(STATUS_NOTE[manifest.status])}</p>`,
     `<nav class="statements-cta" aria-label="Answer the statements">`,
-    `  <a class="btn" href="${escapeHtml(appHref(site))}">Answer in the voting app</a>`,
-    `  <a class="btn ghost" href="${escapeHtml(appHref(site, "results"))}">See the live results</a>`,
+    `  <a class="btn" href="${escapeHtml(appHref(site))}">Answer in the voting app${demoTag(manifest)}</a>`,
+    `  <a class="btn ghost" href="${escapeHtml(appHref(site, "results"))}">See the live results${demoTag(manifest)}</a>`,
     `</nav>`,
   ].join("\n");
 }
