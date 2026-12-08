@@ -1,4 +1,4 @@
-# Scientific Vote ballot circuit
+﻿# Scientific Vote ballot circuit
 
 `circom/email_ballot_verifier.circom` is the zk-email circuit behind `PanelRegistry.claimAndCastBallot`.
 It replaces an earlier draft that did not compile and was unsound (seat, cohort and voter key were
@@ -97,7 +97,8 @@ and the transcript must be published.
 
 ```bash
 cd zk-email/circuits/build
-npx snarkjs r1cs info email_ballot_verifier.r1cs          # 3,130,764 constraints (2026-12-04) -> needs 2^22
+node --max-old-space-size=16000 ../node_modules/snarkjs/build/cli.cjs r1cs info email_ballot_verifier.r1cs
+                                                          # 3,130,767 constraints (2026-12-08) -> needs 2^22
 # Phase 1: reuse the public PSE Perpetual Powers of Tau. Verify its hash against PSE's published
 # list before use. (The Hermez/zkevm Google bucket returned 403 on 2026-12-03.)
 curl -LO https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_22.ptau   # ~4.8 GB
@@ -118,11 +119,28 @@ forge test                                  # PanelRegistry constructor probes t
 npm test                                    # integration test switches to checking the real verifier
 ```
 
-A dev-only pipeline check exists: `node scripts/dev-setup.js <ptau>` (single contributor, NOT a
-trusted setup; writes `test/fixtures/DevSetupGroth16Verifier.sol`) then `node scripts/dev-e2e.js`
-(two real proofs by the same enrolled voter, anonymous then named -> `test/fixtures/DevE2EFixture.sol`;
-the Foundry test expects the second to be rejected). `node scripts/dev-e2e.js --witness-only` checks
-the inputs without a zkey. The generated fixtures are git-ignored and must never be committed.
+A dev-only pipeline check exists: `node scripts/dev-setup.js <ptau> [--build <dir>]` (single contributor,
+NOT a trusted setup; writes `test/fixtures/DevSetupGroth16Verifier.sol`) then
+`node scripts/dev-e2e.js [--build <dir>]` (two real proofs by the same enrolled voter, anonymous then named
+-> `test/fixtures/DevE2EFixture.sol`; the Foundry test expects the second to be rejected).
+`node scripts/dev-e2e.js --witness-only` checks the inputs without a zkey. The generated fixtures are
+git-ignored and must never be committed.
+
+`--build` (or `SV_BUILD_DIR`) is a directory holding the compiled circuit (`email_ballot_verifier.r1cs` and
+`email_ballot_verifier_js/`); the dev zkey (several GB) and its verification key are written there, so they
+can stay off a full drive. The default is `build/`. The circuit is too large for Node's default heap, so run
+every snarkjs step with a larger one, for example:
+
+```bash
+node --max-old-space-size=16000 scripts/dev-setup.js E:/zk-circuit-ceremony/ptau/ppot_0080_22.ptau --build E:/zk-circuit-ceremony/build
+node --max-old-space-size=16000 scripts/dev-e2e.js --build E:/zk-circuit-ceremony/build --single-thread
+```
+
+On a machine with about 13 GB free, the default multi-thread prover ran out of memory
+(`DataCloneError` while posting multiexp chunks to worker threads). `--single-thread` proves in the
+main thread: slower, but it finished in about 10 minutes with a 5.3 GiB peak. Both scripts print the
+zkey size, the time of each step and the peak memory. Measured results and the procedure used:
+[`docs/12_TRUSTED_SETUP_RUNBOOK.md`](../docs/12_TRUSTED_SETUP_RUNBOOK.md).
 
 Before any testnet deployment, add a Foundry test that verifies a proof generated with
 `snarkjs groth16 fullprove` from `test/circuit.test.js`'s fixture (use `snarkjs zkey export soliditycalldata`).

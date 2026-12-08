@@ -11,27 +11,32 @@
 // test contract 0x7FA9385bE102ac3EAc297483Dd6233D62b3e1496, nonce 1 = verifier, nonce 2 = registry.
 // chainId = 31337 (Foundry default).
 //
-// Usage: node scripts/dev-e2e.js                 (needs build/dev_final.zkey from dev-setup.js)
-//        node scripts/dev-e2e.js --witness-only  (no zkey: only checks both witnesses and nullifiers)
+// Usage: node scripts/dev-e2e.js [--build <dir>]                 (needs dev_final.zkey from dev-setup.js)
+//        node scripts/dev-e2e.js [--build <dir>] --witness-only  (no zkey: only checks both witnesses and nullifiers)
+//   --build (or SV_BUILD_DIR): the directory dev-setup.js used (default zk-email/circuits/build).
+//   --single-thread: prove in the main thread (snarkjs prover option singleThread). Slower, but it avoids the
+//   copies of each multiexp chunk that the default worker threads (one per CPU) hold, which ran out of memory
+//   on a machine with about 13 GB free.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { fileURLToPath } from "node:url";
 import { buildPoseidon } from "circomlibjs";
 import { WitnessCalculatorBuilder } from "circom_runtime";
 import * as snarkjs from "snarkjs";
 import { ethers } from "ethers";
 import { renderFixture } from "./e2e-fixture.js";
+import { CIRCUIT_ROOT as root, peakMemory, rehearsalArgs } from "./dev-rehearsal.js";
 import {
   buildCircuitInput, buildDkimKeyTree, buildPanelTree, bytesToBigInt, claimSubject, dkimKeyHash, identityCommitment,
   newClaimBlinding, newVoterSecret, toJsonInput, voterPubkeyLimbs,
 } from "./inputs.js";
 
-const witnessOnly = process.argv.includes("--witness-only");
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const build = path.join(root, "build");
-const WASM = path.join(build, "email_ballot_verifier_js", "email_ballot_verifier.wasm");
-const ZKEY = path.join(build, "dev_final.zkey");
+const { values, wasm: WASM, zkey: ZKEY, vkey: VKEY } = rehearsalArgs({
+  "witness-only": { type: "boolean" },
+  "single-thread": { type: "boolean" },
+});
+const witnessOnly = Boolean(values["witness-only"]);
+const proverOptions = { singleThread: Boolean(values["single-thread"]) };
 
 const FORGE_TEST_CONTRACT = "0x7FA9385bE102ac3EAc297483Dd6233D62b3e1496";
 const REGISTRY = ethers.utils.getContractAddress({ from: FORGE_TEST_CONTRACT, nonce: 2 });
@@ -88,10 +93,10 @@ if (wa[2] !== dkimTree.root || wn[2] !== dkimKeyHash(poseidon, modulus)) throw n
 console.log("witnesses OK; shared nullifier", wa[0].toString());
 if (witnessOnly) process.exit(0);
 
-const vkey = JSON.parse(fs.readFileSync(path.join(build, "dev_verification_key.json"), "utf8"));
+const vkey = JSON.parse(fs.readFileSync(VKEY, "utf8"));
 async function prove(input) {
   console.time("fullProve");
-  const { proof, publicSignals } = await snarkjs.groth16.fullProve(toJsonInput(input), WASM, ZKEY);
+  const { proof, publicSignals } = await snarkjs.groth16.fullProve(toJsonInput(input), WASM, ZKEY, undefined, undefined, proverOptions);
   console.timeEnd("fullProve");
   if (!(await snarkjs.groth16.verify(vkey, publicSignals, proof))) throw new Error("proof does not verify in JS");
   const [a, b, c, pub] = JSON.parse("[" + (await snarkjs.groth16.exportSolidityCallData(proof, publicSignals)) + "]");
@@ -112,3 +117,6 @@ fs.writeFileSync(out, sol);
 const tmpl = path.resolve(root, "..", "test", "fixtures", "EndToEndProof.t.sol.template");
 fs.copyFileSync(tmpl, path.resolve(root, "..", "test", "EndToEndProof.t.sol"));
 console.log("proofs verified in JS; wrote", out, "registry", REGISTRY, "; run `forge test --match-contract EndToEnd` in zk-email/");
+console.log("peak memory (max RSS)", peakMemory());
+// snarkjs keeps its curve's worker threads alive; every file is written, so end the process here.
+process.exit(0);
