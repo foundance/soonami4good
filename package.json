@@ -8,6 +8,7 @@
   },
   "scripts": {
     "serve": "node scripts/serve-app.mjs",
+    "web:sync": "node scripts/web-sync.mjs",
     "test": "npm run test:panels && npm run test:web && npm run test:app",
     "test:panels": "node panels/validate-manifests.mjs && node --test panels/test/panel-manifest.test.mjs",
     "test:web": "node --test tests/web/rational-process-web.test.mjs",

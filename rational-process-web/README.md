@@ -1,36 +1,69 @@
 # rational-process-web
 
-The public site of The Rational Process: `index.html` (default hero; `?hero=v2` shows the alternative hero) and
-`landing-v2.html`. Both are static, self-contained pages: no external scripts, fonts or images, no cookies, no
-tracking. Tested by `npm run test:web` (repository root).
+The public site of The Rational Process: `index.html` (the campaign page) and `landing-v2.html` (the alternative
+design; `index.html?hero=v2` now redirects there). Both are static, self-contained pages: no external scripts,
+fonts or images, no cookies, no tracking. Tested by `npm run test:web` (repository root).
+
+## What a visitor sees first
+
+The hero says what the current panel is about and links to its statements (`#questions`) and into the voting app
+(vote, live results, enrolment for anonymous voting). The first section of the main content is the panel itself:
+its statements word for word, how they are answered and who answers them. Technical detail (signed emails,
+zero-knowledge proofs, contracts) is kept short and links to the source code. A skip link leads keyboard and screen
+reader users straight to the statements.
+
+## One source for each fact: generated regions
+
+Parts of both pages are written by `npm run web:sync` (`scripts/web-sync.mjs`) between markers such as
+`<!-- generated:panel-statements (...) -->` and `<!-- /generated:panel-statements -->`. Do not edit inside the
+markers: change the source and run `npm run web:sync`. Everything outside the markers is hand-written.
+
+| Region | Content | Source |
+|---|---|---|
+| `hero-panel` | the hero's one-line summary and navigation | `panels/ai-2026-q4/manifest.json` (topic, number of statements and groups) |
+| `panel-statements` | the content of the `#questions` section | the same manifest: `intro`, `questions`, `answer_format`, `lanes`, `status` |
+| `contracts` | the `#contracts` section and the `#deployments` JSON block | `rational-process-web/deployments.json` |
+| `styles` | the CSS of the blocks above | `scripts/web/render.mjs` |
+
+`npm run test:web` fails when a page is out of date with its sources (`node scripts/web-sync.mjs --check` reports the
+same) or when a statement on a page differs from the manifest's wording. The panel (`ai-2026-q4`) and the address of
+the voting app (`./app/`) are set once, in `scripts/web/site.mjs`.
 
 ## Links to the voting app
 
 Every link to the voting app is relative: `./app/?panel=ai-2026-q4`, with `&view=results` for the live results
 and `&view=enrol` for enrolment (the voter secret for anonymous voting). They appear in the header, the hero, the
-"Voting app and contracts" section (`#contracts`) and the footer.
+statements section (`#questions`) and the footer.
 
 Deployment layout this assumes (an owner go-step; nothing is deployed by this repository):
 
 | Path on the site | Content |
 |---|---|
-| `/` | `index.html` (and its two `Bildschirmfoto-logo*.png` files) |
+| `/` | `index.html`, `landing-v2.html` and the two `Bildschirmfoto-logo*.png` files; `deployments.json` is optional (the pages already carry the same data) |
 | `/app/` | `Scientific_Vote_App.html` served as `index.html`, with `zk-prover.worker.js`, `panels/` and `zk-email/client/src/` next to it (the app imports them relative to its own address) |
 
-If the app is hosted elsewhere, change the `./app/` prefix in both pages (the test checks that every app link
-uses one prefix and names the panel). Google sign-in in the app returns to the app's own address, so that address
-(for example `https://rationalprocess.org/app/`) must be listed in the relay's `GOOGLE_REDIRECT_URIS` and as an
-authorized redirect URI of the Google OAuth client.
+If the app is hosted elsewhere, change `appBase` in `scripts/web/site.mjs` and the hand-written app links in both
+pages (the test checks that every app link uses one prefix and names the panel). Google sign-in in the app returns
+to the app's own address, so that address (for example `https://rationalprocess.org/app/`) must be listed in the
+relay's `GOOGLE_REDIRECT_URIS` and as an authorized redirect URI of the Google OAuth client.
 
 ## Smart-contract addresses
 
-Both pages hold the addresses in one JSON block, `<script type="application/json" id="deployments">`, for the
-Sepolia testnet (chain 11155111) and Ethereum mainnet (chain 1): `panel_registry` (PanelRegistry, the ballot
-box), `groth16_verifier` (from the trusted-setup ceremony) and `dao_vault` (the Safe that pays sponsored ballots).
+Both pages hold the addresses in one JSON block, `<script type="application/json" id="deployments">`, written from
+`deployments.json`, for the Sepolia testnet (chain 11155111) and Ethereum mainnet (chain 1): `panel_registry`
+(PanelRegistry, the ballot box), `groth16_verifier` (from the trusted-setup ceremony) and `dao_vault` (the Safe
+that pays sponsored ballots). The table next to it is rendered from the same data, so the pages need no script for it.
 
 **Nothing is deployed yet.** Every value is `null`, and the table says "Not yet deployed" (Sepolia) and
-"Reserved: not deployed" (mainnet). After a deployment has happened and the contract is verified on the block
-explorer, replace the `null` with the address in both pages; the page then shows it with a link to
-`sepolia.etherscan.io` or `etherscan.io`, and update `tests/web/rational-process-web.test.mjs`, which pins the
-current state (nothing deployed). Do not fill in an address before the contract exists. The test also refuses any
-address-shaped string on the page that is not one of the configured values, so an invented address cannot slip in.
+"Reserved: not deployed" (mainnet). Only after a contract is deployed and verified on the block explorer:
+
+1. put its address in `rational-process-web/deployments.json`;
+2. if the panel manifest names that chain (`config.chain_id`, or `gas_policy.vault.chain_id` for the vault), set
+   the same address there (`config.registry_address`, `config.verifier_address`, `gas_policy.vault.address`); the
+   test refuses a website and a manifest that name different contracts;
+3. run `npm run web:sync`: the table then links the address to `sepolia.etherscan.io` or `etherscan.io`;
+4. update the pin in `tests/web/rational-process-web.test.mjs` that says nothing is deployed yet.
+
+The test also refuses any address-shaped string on a page that is not a configured value, so an invented address
+cannot slip in. The verifier of a development rehearsal (`DevSetupGroth16Verifier`, single contributor) is never
+listed here: only a verifier from the multi-party ceremony is.

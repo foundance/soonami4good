@@ -36,7 +36,7 @@ jobs:
         run: npm test
       - name: Panel manifests (schema, validator, example, gas policy, invitation codes)
         run: npm run test:panels
-      - name: Website (navigation to the voting app, contract address slots)
+      - name: Website (panel statements from the manifest, navigation to the voting app, contract address slots, generated regions up to date)
         run: npm run test:web
 
   contracts:

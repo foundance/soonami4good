@@ -1,0 +1,25 @@
+{
+  "note": "Smart-contract addresses of the Scientific Vote. Fill an address only after the contract is deployed and verified on the block explorer; null means not deployed. Nothing is deployed yet.",
+  "networks": {
+    "sepolia": {
+      "label": "Sepolia testnet",
+      "chain_id": 11155111,
+      "explorer": "https://sepolia.etherscan.io/address/",
+      "contracts": {
+        "panel_registry": null,
+        "groth16_verifier": null,
+        "dao_vault": null
+      }
+    },
+    "mainnet": {
+      "label": "Ethereum mainnet",
+      "chain_id": 1,
+      "explorer": "https://etherscan.io/address/",
+      "contracts": {
+        "panel_registry": null,
+        "groth16_verifier": null,
+        "dao_vault": null
+      }
+    }
+  }
+}
