@@ -93,7 +93,7 @@ match what this tab started ("not started in this browser tab").
 |---|---|---|
 | Google | That this Google account signs in to the Scientific Vote OAuth client, when, and from which IP address | Seat, lane, institution of the seat, voter secret, nullifier, ballot, answers, invitation, role |
 | Relay (in memory, during verification) | The ID token, which with scope `openid` carries the account number (`sub`) and no email address, name, picture or hosted domain. Claims other than iss, aud, azp, sub, exp, iat and nonce are not even deserialized, so an `email` or `hd` Google might add is never read | Everything the relay never learns for passkey accounts (doc 11, section 2) |
-| Relay database | `google_identities(subject_hash, profile_id)`: HMAC-SHA256 under `GOOGLE_SUBJECT_KEY` of the issuer and `sub` | The account number, email address, name or hosted domain (no column; tested: the e2e test searches the database file and the relay log for the email address, the domain, the name and the account number) |
+| Relay database | `google_identities(subject_hash, profile_id)`: HMAC-SHA256 under `GOOGLE_SUBJECT_KEY` of the issuer and `sub` | The account number, email address, name or hosted domain (no field; tested: the e2e test dumps every MongoDB collection and searches it and the relay log for the email address, the domain, the name and the account number) |
 
 Privacy limits, in addition to doc 11 section 3:
 
@@ -118,14 +118,14 @@ Nothing below is committed. The repository holds placeholders only (`zk-email/.e
 2. **OAuth client** of type "Web application". Authorized redirect URIs: the app's exact address(es), for
    example `https://rationalprocess.org/app/` (the app sends `location.origin + location.pathname`). No
    authorized JavaScript origins are needed (no Google script runs in the app).
-3. **Relay environment** (only when `RELAY_DB_PATH` is set; a half-set Google configuration stops the relay):
+3. **Relay environment** (only when `MONGODB_URI` is set; a half-set Google configuration stops the relay):
 
 | Variable | Meaning |
 |---|---|
 | `GOOGLE_CLIENT_ID` | The OAuth client id (`...apps.googleusercontent.com`). Unset: Google sign-in is not offered, and the app shows the button disabled with a note. |
 | `GOOGLE_CLIENT_SECRET` | The client secret. **Relay only**, from a secret store; never in the app, a manifest or the repository. |
 | `GOOGLE_REDIRECT_URIS` | Comma-separated exact app addresses, each also registered with the OAuth client and on one of `WEBAUTHN_ORIGINS`. |
-| `GOOGLE_SUBJECT_KEY` | At least 32 characters (`openssl rand -hex 32`). Keys the stored hash. Back it up with the database: losing or changing it breaks every Google link (members would have to sign in with a passkey and link again). |
+| `GOOGLE_SUBJECT_KEY` | At least 32 characters (`openssl rand -hex 32`). Keys the stored hash. Back it up with the MongoDB volume (doc 11, section 5.1): losing or changing it breaks every Google link (members would have to sign in with a passkey and link again). |
 | `GOOGLE_AUTH_ENDPOINT`, `GOOGLE_TOKEN_ENDPOINT`, `GOOGLE_JWKS_URI` | Default to Google's. Overrides exist for local tests and must be https (http only on a loopback host). |
 
 4. The app origin must be in `CORS_ALLOWED_ORIGINS` (the relay warns at startup if a redirect URI's origin is not).

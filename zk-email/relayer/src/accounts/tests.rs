@@ -32,9 +32,9 @@ const SIGN_IN_FAILED: &str = "passkey sign-in failed";
 trait TestApp<B>: Service<actix_http::Request, Response = ServiceResponse<B>, Error = actix_web::Error> {}
 impl<T, B> TestApp<B> for T where T: Service<actix_http::Request, Response = ServiceResponse<B>, Error = actix_web::Error> {}
 
-fn state(weights: RoleWeights, clock: Clock) -> web::Data<AccountsState> {
+async fn state(weights: RoleWeights, clock: Clock) -> web::Data<AccountsState> {
     let rp = RelyingParty { id: RP_ID.into(), name: "Scientific Vote".into(), origins: vec![ORIGIN.into()], require_uv: true };
-    let store = Store::open_in_memory().unwrap();
+    let store = Store::open_test().await;
     let invitations = [
         (CODE_ACADEMIC, PANEL, Role::Academic),
         (CODE_TANK, PANEL, Role::ThinkTank),
@@ -42,12 +42,12 @@ fn state(weights: RoleWeights, clock: Clock) -> web::Data<AccountsState> {
     ];
     let list: Vec<super::store::Invitation> =
         invitations.iter().map(|(c, p, r)| super::store::Invitation::new(Sha256::digest(c.as_bytes()).into(), *p, *r)).collect();
-    assert_eq!(store.import_invitations(&list).unwrap(), 3);
+    assert_eq!(store.import_invitations(&list).await.unwrap(), 3);
     web::Data::new(AccountsState::new(store, rp, weights, 60, 600, clock))
 }
 
-fn default_state() -> web::Data<AccountsState> {
-    state(RoleWeights::default(), manual().0)
+async fn default_state() -> web::Data<AccountsState> {
+    state(RoleWeights::default(), manual().0).await
 }
 
 fn relay_config() -> RelayConfig {
@@ -191,7 +191,7 @@ async fn authed<S: TestApp<B>, B: MessageBody>(app: &S, method: Method, uri: &st
 
 #[actix_web::test]
 async fn register_profile_logout_and_login_again() {
-    let app = app!(default_state(), vec![ORIGIN.into()]);
+    let app = app!(default_state().await, vec![ORIGIN.into()]);
     let opts = register_options(&app, json!({})).await;
     let pk = &opts.body["public_key"];
     assert_eq!(pk["rp"], json!({ "id": RP_ID, "name": "Scientific Vote" }));
@@ -239,7 +239,7 @@ async fn register_profile_logout_and_login_again() {
 
 #[actix_web::test]
 async fn ceremonies_are_single_use_and_bound_to_origin_and_kind() {
-    let app = app!(default_state(), vec![ORIGIN.into()]);
+    let app = app!(default_state().await, vec![ORIGIN.into()]);
     let mut a = SoftAuthenticator::new();
 
     // A registration ceremony works once.
@@ -286,7 +286,7 @@ async fn ceremonies_are_single_use_and_bound_to_origin_and_kind() {
 #[actix_web::test]
 async fn ceremonies_expire() {
     let (clock, t) = manual();
-    let app = app!(state(RoleWeights::default(), clock), vec![ORIGIN.into()]);
+    let app = app!(state(RoleWeights::default(), clock).await, vec![ORIGIN.into()]);
     let a = SoftAuthenticator::new();
     let (c, ch) = ceremony_of(&register_options(&app, json!({})).await.body);
     advance_secs(&t, 5 * 60 + 1);
@@ -296,7 +296,7 @@ async fn ceremonies_expire() {
 
 #[actix_web::test]
 async fn sign_in_failures_are_one_generic_401() {
-    let app = app!(default_state(), vec![ORIGIN.into()]);
+    let app = app!(default_state().await, vec![ORIGIN.into()]);
     let mut a = SoftAuthenticator::new();
     register(&app, &mut a, None).await;
     assert_eq!(login(&app, &a).await.status, 200, "counter 0 stays accepted while the stored value is 0");
@@ -341,7 +341,7 @@ async fn sign_in_failures_are_one_generic_401() {
 #[actix_web::test]
 async fn sessions_expire_after_the_idle_timeout() {
     let (clock, t) = manual();
-    let app = app!(state(RoleWeights::default(), clock), vec![ORIGIN.into()]);
+    let app = app!(state(RoleWeights::default(), clock).await, vec![ORIGIN.into()]);
     let mut a = SoftAuthenticator::new();
     let (token, _) = register(&app, &mut a, None).await;
     advance_secs(&t, 59);
@@ -356,7 +356,7 @@ async fn sessions_expire_after_the_idle_timeout() {
 
 #[actix_web::test]
 async fn invitations_and_the_pledge_weight_limit() {
-    let app = app!(default_state(), vec![ORIGIN.into()]);
+    let app = app!(default_state().await, vec![ORIGIN.into()]);
     let (token, _) = register(&app, &mut SoftAuthenticator::new(), None).await;
     let invite = |code: &str| Some(json!({ "code": code }));
 
@@ -408,7 +408,7 @@ async fn invitations_and_the_pledge_weight_limit() {
 #[actix_web::test]
 async fn a_configured_role_weight_is_enforced() {
     let weights = RoleWeights::parse("think_tank=3").unwrap();
-    let app = app!(state(weights, manual().0), vec![ORIGIN.into()]);
+    let app = app!(state(weights, manual().0).await, vec![ORIGIN.into()]);
     let (token, _) = register(&app, &mut SoftAuthenticator::new(), None).await;
     let r = authed(&app, Method::POST, "/api/v1/profile/invitations", Some(json!({ "code": CODE_TANK })), &token).await;
     assert_eq!(r.body["memberships"][0]["permitted_weight"], 3);
@@ -430,7 +430,7 @@ async fn a_configured_role_weight_is_enforced() {
 
 #[actix_web::test]
 async fn request_bodies_are_strict_and_errors_do_not_echo_them() {
-    let app = app!(default_state(), vec![ORIGIN.into()]);
+    let app = app!(default_state().await, vec![ORIGIN.into()]);
     let (token, _) = register(&app, &mut SoftAuthenticator::new(), None).await;
 
     for bad in [json!({ "display_name": "ada@uni.example" }), json!({ "display_name": "Ada", "seat_id": 3 }), json!({ "email": "ada@uni.example" })] {
@@ -476,7 +476,7 @@ async fn request_bodies_are_strict_and_errors_do_not_echo_them() {
 
 #[actix_web::test]
 async fn deleting_the_profile_ends_its_sessions_and_keeps_invitations_used() {
-    let app = app!(default_state(), vec![ORIGIN.into()]);
+    let app = app!(default_state().await, vec![ORIGIN.into()]);
     let mut a = SoftAuthenticator::new();
     let (token1, _) = register(&app, &mut a, Some("Ada")).await;
     let r = login(&app, &a).await;
@@ -509,7 +509,7 @@ async fn preflight<S: TestApp<B>, B: MessageBody>(app: &S, origin: &str, method:
 
 #[actix_web::test]
 async fn account_cors_allows_only_the_configured_origins() {
-    let app = app!(default_state(), vec![ORIGIN.into()]);
+    let app = app!(default_state().await, vec![ORIGIN.into()]);
     let allow_origin = |r: &Reply| r.headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).map(|v| v.to_str().unwrap().to_string());
 
     let r = preflight(&app, ORIGIN, "POST", "/api/v1/auth/passkey/login/options", "content-type").await;
@@ -548,7 +548,7 @@ async fn account_cors_allows_only_the_configured_origins() {
     // '*' never opens the account endpoints: with no valid origin every browser request is refused.
     let (origins, warnings) = parse_cors_origins("*");
     assert!(origins.is_empty() && warnings.len() == 1);
-    let closed = app_with!(Arc::new(ChallengeBroker::new()), Some((default_state(), origins)));
+    let closed = app_with!(Arc::new(ChallengeBroker::new()), Some((default_state().await, origins)));
     assert_eq!(preflight(&closed, ORIGIN, "POST", "/api/v1/auth/passkey/login/options", "content-type").await.status, 400);
     let r = send(&closed, post("/api/v1/auth/passkey/login/options", json!({})).insert_header((header::ORIGIN, ORIGIN))).await;
     assert_eq!(r.status, 400);
@@ -559,7 +559,7 @@ async fn account_cors_allows_only_the_configured_origins() {
 #[actix_web::test]
 async fn challenge_routes_are_unchanged_with_or_without_the_account_module() {
     let cid = "00112233445566778899aabbccddeeff";
-    for accounts in [Some((default_state(), vec![ORIGIN.to_string()])), None] {
+    for accounts in [Some((default_state().await, vec![ORIGIN.to_string()])), None] {
         let enabled = accounts.is_some();
         let broker = Arc::new(ChallengeBroker::new());
         let app = app_with!(broker.clone(), accounts);

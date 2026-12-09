@@ -51,7 +51,7 @@ zk-email/test/fixtures/DevSetupGroth16Verifier.sol
 zk-email/test/fixtures/DevE2EFixture.sol
 zk-email/test/EndToEndProof.t.sol
 
-# Relay account store (SQLite, src/accounts) and coordinator-private invitation codes
+# Old relay account store (SQLite, imported once into MongoDB) and coordinator-private invitation codes
 # (panels/make-invites.mjs): never commit
 *.sqlite
 *.sqlite3

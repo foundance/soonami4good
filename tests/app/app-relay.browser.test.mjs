@@ -16,12 +16,14 @@ import os from "node:os";
 import path from "node:path";
 import { createAppServer, REPO_ROOT } from "../../scripts/serve-app.mjs";
 import { findBrowser, launchBrowser } from "./cdp.mjs";
+import { dropDb, dumpDb, mongoMissing, mongoUri, newDbName } from "./mongo.mjs";
 
 const exe = findBrowser();
 const relayBin = process.env.RELAY_BIN
   || [".exe", ""].map((ext) => path.join(REPO_ROOT, "zk-email", "relayer", "target", "debug", `zk-email-relayer${ext}`)).find((p) => fs.existsSync(p));
-const missing = [!exe && "a Chromium-based browser (CHROME_PATH)", !relayBin && "the relay binary (cargo build in zk-email/relayer, or RELAY_BIN)"].filter(Boolean);
+const missing = [!exe && "a Chromium-based browser (CHROME_PATH)", !relayBin && "the relay binary (cargo build in zk-email/relayer, or RELAY_BIN)", mongoMissing].filter(Boolean);
 if (missing.length && process.env.REQUIRE_RELAY === "1") throw new Error(`REQUIRE_RELAY=1 but missing: ${missing.join(", ")}`);
+const mongoDb = newDbName();
 const skip = missing.length ? `missing ${missing.join(" and ")}` : false;
 if (skip) console.log(`SKIP app + relay browser test: ${skip}`);
 
@@ -73,7 +75,8 @@ before(async () => {
       // A throw-away value for this test process only; it is not a deployment secret.
       WORKER_SECRET: crypto.randomBytes(32).toString("hex"),
       BIND_ADDR: `127.0.0.1:${relayPort}`,
-      RELAY_DB_PATH: path.join(tmp, "relay.sqlite3"),
+      MONGODB_URI: mongoUri,
+      MONGODB_DB: mongoDb,
       WEBAUTHN_RP_ID: "localhost",
       WEBAUTHN_ORIGINS: appOrigin,
       CORS_ALLOWED_ORIGINS: appOrigin,
@@ -101,6 +104,7 @@ before(async () => {
 after(async () => {
   if (browser) await browser.close();
   if (relay) relay.kill();
+  if (!skip) dropDb(mongoDb);
   if (server) await new Promise((resolve) => server.close(resolve));
   if (tmp) {
     for (let i = 0; i < 20; i++) {

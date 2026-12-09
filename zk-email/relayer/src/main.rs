@@ -13,7 +13,7 @@
 //! * Headers are forwarded verbatim. DKIM canonicalisation is done client-side by the
 //!   zk-email input generator; a lossy server-side canonicalisation would break the signature.
 //!
-//! Optional account module (src/accounts, enabled by RELAY_DB_PATH): Google and passkey sign-in,
+//! Optional account module (src/accounts, enabled by MONGODB_URI): Google and passkey sign-in,
 //! profiles, invitations and pledge counters. It is separate from the challenge broker and never sees
 //! a challenge id, seat, commitment, nullifier or ballot.
 //!
@@ -411,11 +411,11 @@ fn configure_app(cfg: &mut web::ServiceConfig, broker: Arc<ChallengeBroker>, rel
 }
 
 /// Reads the account module configuration. Exits (fail closed) on any invalid or half-set value.
-fn accounts_from_env() -> AccountsSetup {
+async fn accounts_from_env() -> AccountsSetup {
     let config = match accounts::config::from_lookup(&|k| std::env::var(k).ok()) {
         Ok(Some(c)) => c,
         Ok(None) => {
-            info!("account module disabled (RELAY_DB_PATH unset)");
+            info!("account module disabled (MONGODB_URI unset)");
             return None;
         }
         Err(e) => {
@@ -423,18 +423,31 @@ fn accounts_from_env() -> AccountsSetup {
             std::process::exit(2);
         }
     };
-    let store = match accounts::store::Store::open(&config.db_path) {
+    let store = match accounts::store::Store::open(&config.mongodb_uri.0, &config.mongodb_db).await {
         Ok(s) => s,
         Err(e) => {
-            error!("cannot open RELAY_DB_PATH: {e}");
+            error!("cannot open the account database (MONGODB_URI, MONGODB_DB): {e}");
             std::process::exit(2);
         }
     };
+    info!("account store: MongoDB database {:?}", config.mongodb_db);
+    if let Some(path) = &config.sqlite_import_path {
+        match accounts::import_sqlite::import_sqlite(&store, path).await {
+            Ok(report) => info!("RELAY_SQLITE_IMPORT_PATH: {report}"),
+            Err(e) => {
+                error!("{e}");
+                std::process::exit(2);
+            }
+        }
+    }
     if let Some(path) = &config.invites_file {
         let list = std::fs::read_to_string(path)
             .map_err(|e| format!("cannot read INVITES_FILE: {e}"))
             .and_then(|json| accounts::store::parse_invites(&json));
-        let added = list.and_then(|list| store.import_invitations(&list).map_err(|e| e.to_string()));
+        let added = match list {
+            Ok(list) => store.import_invitations(&list).await.map_err(|e| e.to_string()),
+            Err(e) => Err(e),
+        };
         match added {
             Ok(n) => info!("imported {n} new invitations"),
             Err(e) => {
@@ -526,7 +539,7 @@ async fn main() -> std::io::Result<()> {
 
     let broker = Arc::new(ChallengeBroker::new());
     // Built once, outside the per-worker factory, so all workers share sessions and ceremonies.
-    let accounts = accounts_from_env();
+    let accounts = accounts_from_env().await;
     let casts = casts_from_env();
 
     HttpServer::new(move || {

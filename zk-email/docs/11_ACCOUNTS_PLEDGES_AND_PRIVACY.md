@@ -59,11 +59,15 @@ How this is enforced in code:
 
 * Every request body is parsed with `deny_unknown_fields`: a request that adds `seat`, `nullifier`,
   `commitment`, `email` or any other field is refused with 400 and nothing is stored.
-* The SQLite schema has no column for a seat, lane, commitment, nullifier, secret, challenge, ballot,
-  bundle, email, IP, user agent or time. `store::tests::schema_has_no_linkable_columns` pins the exact
-  column list, so a new column needs a deliberate test change and a privacy review.
-* Tables are `WITHOUT ROWID` (rows are ordered by random keys, not by insertion time) and
-  `secure_delete` is on.
+* The MongoDB documents have no field for a seat, lane, commitment, nullifier, secret, challenge, ballot,
+  bundle, email, IP, user agent or time. `store::tests::documents_have_no_linkable_fields` writes through
+  every code path and pins the exact field list of all six collections, so a new field needs a deliberate
+  test change and a privacy review.
+* Every document has an explicit random string `_id`. The driver's default `ObjectId` embeds a creation
+  time and is never used. Lists are returned sorted by key, never in insertion order. Limit: WiredTiger
+  keeps records in insertion order on disk and does not overwrite deleted content, so the volume and its
+  backups are as sensitive as the live database (the earlier SQLite file had `WITHOUT ROWID` and
+  `secure_delete`; MongoDB has no equivalent).
 * The relay logs no identifier: no profile id, token, credential id, user handle, invitation code or
   hash, IP address or time. Only store failures are logged, without identifiers. Do not put an access log
   in front of the relay that records the `Authorization` header or joins profile ids with times or IPs.
@@ -209,7 +213,9 @@ real origins in `CORS_ALLOWED_ORIGINS` (it fails closed; list real origins only)
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `RELAY_DB_PATH` | SQLite file of the account store. Unset: the module is off and its paths answer 404. | unset |
+| `MONGODB_URI` | MongoDB connection string of the account store, for example `mongodb://127.0.0.1:27017` (or with credentials; it is never logged). Unset: the module is off and its paths answer 404. | unset |
+| `MONGODB_DB` | Database name (letters, digits, `_`, `-`, at most 63). | `scientific_vote` |
+| `RELAY_SQLITE_IMPORT_PATH` | An account SQLite file of an older relay, imported once into MongoDB at startup (section 5.1). | unset |
 | `WEBAUTHN_RP_ID` | Relying party id: the app's registrable domain, lower case, no scheme or port. | required when on |
 | `WEBAUTHN_ORIGINS` | Comma-separated exact app origins, on the RP id or a subdomain. | required when on |
 | `WEBAUTHN_RP_NAME` | Name shown by the authenticator. | `Scientific Vote` |
@@ -221,9 +227,39 @@ real origins in `CORS_ALLOWED_ORIGINS` (it fails closed; list real origins only)
 | `CORS_ALLOWED_ORIGINS` | App origins allowed to call the relay from a browser. | unset (accounts refuse browsers) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URIS`, `GOOGLE_SUBJECT_KEY` | Google sign-in (doc 13, section 4). All four or none. | unset (Google not offered) |
 
-Any invalid or half-set value, an unreadable database or an invalid `INVITES_FILE` stops the relay with
-exit code 2. On Unix the database file is created with mode 0600. Treat it as personal data: it holds
-passkey public keys, display names and memberships. Deleting an account removes them.
+Any invalid or half-set value, an unreachable database (5 second wait) or an invalid `INVITES_FILE` stops
+the relay with exit code 2. A leftover `RELAY_DB_PATH` without `MONGODB_URI` also stops it, with a message,
+instead of silently turning accounts off. Treat the database as personal data: it holds passkey public
+keys, display names and memberships. Deleting an account removes them.
+
+### 5.1 MongoDB store
+
+Collections: `profiles`, `passkey_credentials`, `google_identities`, `invitations`, `memberships`,
+`panel_prefs`. Unique indexes (created at startup, idempotent): `profiles.user_handle`,
+`passkey_credentials.credential_id`, `google_identities.subject_hash` and `.profile_id`,
+`invitations.code_hash`, and `(profile_id, panel_id)` on `memberships` and `panel_prefs`. Writes use
+majority write concern with the journal. The store needs no transactions (a standalone `mongod` has
+none): races are decided by the unique indexes and conditional single-document updates, so concurrent
+pledges never exceed the weight and an invitation has one redeemer (both tested).
+
+* **Run locally:** `mongod --dbpath <empty dir> --bind_ip 127.0.0.1`, then
+  `MONGODB_URI=mongodb://127.0.0.1:27017`. With Docker, `zk-email/docker-compose.yml` has a `mongo`
+  service bound to `127.0.0.1:27017` only, with the named volume `mongo-data`.
+* **Never expose MongoDB to the internet.** Bind to loopback or a private network, enable authentication
+  (`MONGO_INITDB_ROOT_*` in compose) and put the credentials in `MONGODB_URI` from a secret store.
+* **Backup:** back up the `mongo-data` volume (or `mongodump`) together with `GOOGLE_SUBJECT_KEY`; the
+  data without the key cannot match a returning Google account, and the key without the data is useless.
+  Encrypt the backups: they hold the same personal data.
+* **Migrating an SQLite file** from the earlier relay: set `RELAY_SQLITE_IMPORT_PATH` to the old file
+  (opened read-only) next to `MONGODB_URI`, start the relay once, read the log line
+  `imported N profiles, ...`, then unset it and archive or securely delete the file. The import keeps ids,
+  never overwrites a document MongoDB already has, and is safe to repeat.
+* **Tests** (`cargo test`, `npm run test:app`) use a throw-away database on a local MongoDB
+  (`MONGODB_TEST_URI`, default `mongodb://127.0.0.1:27017`) and drop it afterwards. The Rust tests fail
+  with a clear message when no server answers; the browser tests skip with that message (fail under
+  `REQUIRE_RELAY=1`).
+* Sessions are still held in memory only (a relay restart signs everyone out); only the profile data is
+  persistent.
 
 Not in v1: rate limiting (ceremonies are capped at 10,000 open and sessions at 100,000), admin endpoints
 (pledge reset, invitation revocation), email magic links and OIDC providers other than Google.

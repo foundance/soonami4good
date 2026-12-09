@@ -15,7 +15,10 @@ hickory-resolver = { version = "0.24", features = ["dnssec-ring"] }
 sha2 = "0.10"
 tracing = "0.1"
 tracing-subscriber = "0.3"
-# Account module (src/accounts): SQLite profile store and passkey (WebAuthn ES256) checks.
+# Account module (src/accounts): MongoDB profile store and passkey (WebAuthn ES256) checks.
+mongodb = { version = "3", default-features = false, features = ["rustls-tls", "dns-resolver", "compat-3-0-0"] }
+futures-util = "0.3"
+# Cast queue (src/casts) and the one-shot import of an older account SQLite file keep SQLite.
 rusqlite = { version = "0.32", features = ["bundled"] }
 p256 = { version = "0.13", features = ["ecdsa"] }
 base64 = "0.22"

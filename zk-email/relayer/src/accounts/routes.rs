@@ -13,9 +13,9 @@ use super::config::{valid_panel_id, validate_display_name, MAX_ROLE_WEIGHT};
 use super::google::{authorization_url, new_verifier_and_nonce, now_unix_secs, pkce_challenge, subject_hash, validate_claims, CodeExchange, GoogleError};
 use super::kyc::{self, KycDecision};
 use super::sessions::{random_bytes, CeremonyKind};
-use super::store::{LinkOutcome, MembershipView, PledgeOutcome, RedeemOutcome, Store, StoreError, UnlinkOutcome};
+use super::store::{LinkOutcome, MembershipView, PledgeOutcome, RedeemOutcome, StoreError, UnlinkOutcome};
 use super::webauthn::{b64url_decode, b64url_encode, check_sign_count, ct_eq, verify_assertion, verify_registration, NewCredential, RelyingParty};
-use super::{config::RoleWeights, AccountsState, MAX_JSON_BODY};
+use super::{AccountsState, MAX_JSON_BODY};
 use actix_web::error::{InternalError, JsonPayloadError};
 use actix_web::http::{header, StatusCode};
 use actix_web::{web, HttpRequest, HttpResponse, ResponseError};
@@ -156,24 +156,13 @@ pub fn pledge_routes(cfg: &mut web::ServiceConfig) {
 // Helpers
 // ---------------------------------------------------------------------------------------
 
-/// Runs a store call on the blocking thread pool. Store errors are logged without identifiers.
-async fn with_store<T, F>(state: &web::Data<AccountsState>, f: F) -> Result<T, ApiError>
-where
-    F: FnOnce(&Store, &RoleWeights) -> Result<T, StoreError> + Send + 'static,
-    T: Send + 'static,
-{
-    let state = state.clone();
-    match web::block(move || f(&state.store, &state.weights)).await {
-        Ok(Ok(value)) => Ok(value),
-        Ok(Err(e)) => {
-            error!("{e}");
-            Err(ApiError::internal())
-        }
-        Err(_) => {
-            error!("account store task failed");
-            Err(ApiError::internal())
-        }
-    }
+/// Maps a store result to an API result. Store errors are logged without identifiers (the store
+/// keeps only a coarse class of the database error).
+fn store_result<T>(result: Result<T, StoreError>) -> Result<T, ApiError> {
+    result.map_err(|e| {
+        error!("{e}");
+        ApiError::internal()
+    })
 }
 
 /// `Authorization: Bearer <token>` (scheme case-insensitive).
@@ -213,7 +202,7 @@ async fn signed_in(state: &web::Data<AccountsState>, profile_id: String) -> Resu
 /// `google_created`: for a Google sign-in, whether the profile was created by it.
 async fn session_response(state: &web::Data<AccountsState>, profile_id: String, google_created: Option<bool>) -> Result<HttpResponse, ApiError> {
     let id = profile_id.clone();
-    let profile = with_store(state, move |s, w| s.profile(&id, w)).await?.ok_or_else(ApiError::sign_in_failed)?;
+    let profile = store_result(state.store.profile(&id, &state.weights).await)?.ok_or_else(ApiError::sign_in_failed)?;
     let token = state.sessions.create(&profile_id).ok_or_else(ApiError::busy)?;
     let mut body = json!({
         "session_token": token,
@@ -227,7 +216,7 @@ async fn session_response(state: &web::Data<AccountsState>, profile_id: String, 
 }
 
 async fn current_profile(state: &web::Data<AccountsState>, profile_id: String) -> Result<HttpResponse, ApiError> {
-    let profile = with_store(state, move |s, w| s.profile(&profile_id, w)).await?.ok_or_else(ApiError::unauthorized)?;
+    let profile = store_result(state.store.profile(&profile_id, &state.weights).await)?.ok_or_else(ApiError::unauthorized)?;
     Ok(HttpResponse::Ok().json(profile))
 }
 
@@ -408,10 +397,7 @@ async fn register_verify(state: web::Data<AccountsState>, body: web::Json<Regist
     };
     let new = check_new_credential(&state.rp, &ceremony.challenge, credential)?;
 
-    let created = with_store(&state, move |s, _| {
-        s.create_profile(&user_handle, display_name.as_deref(), &new.credential_id, &new.public_key, new.sign_count)
-    })
-    .await?;
+    let created = store_result(state.store.create_profile(&user_handle, display_name.as_deref(), &new.credential_id, &new.public_key, new.sign_count).await)?;
     let profile_id = created.ok_or_else(|| ApiError::conflict("this passkey is already registered"))?;
     signed_in(&state, profile_id).await
 }
@@ -456,7 +442,7 @@ async fn login_verify(state: web::Data<AccountsState>, body: web::Json<LoginVeri
     };
 
     let lookup = raw_id.clone();
-    let stored = with_store(&state, move |s, _| s.credential(&lookup)).await?.ok_or_else(ApiError::sign_in_failed)?;
+    let stored = store_result(state.store.credential(&lookup).await)?.ok_or_else(ApiError::sign_in_failed)?;
     if let Some(handle) = &user_handle {
         if !ct_eq(handle, &stored.user_handle) {
             return Err(ApiError::sign_in_failed());
@@ -466,7 +452,7 @@ async fn login_verify(state: web::Data<AccountsState>, body: web::Json<LoginVeri
         .map_err(|_| ApiError::sign_in_failed())?;
     check_sign_count(stored.sign_count, presented).map_err(|_| ApiError::sign_in_failed())?;
     let old = stored.sign_count;
-    if !with_store(&state, move |s, _| s.update_sign_count(&raw_id, old, presented)).await? {
+    if !store_result(state.store.update_sign_count(&raw_id, old, presented).await)? {
         return Err(ApiError::sign_in_failed());
     }
     signed_in(&state, stored.profile_id).await
@@ -478,7 +464,7 @@ async fn login_verify(state: web::Data<AccountsState>, body: web::Json<LoginVeri
 async fn add_passkey_options(state: web::Data<AccountsState>, req: HttpRequest, _body: web::Json<EmptyRequest>) -> Result<HttpResponse, ApiError> {
     let profile_id = session_profile(&state, &req)?;
     let id = profile_id.clone();
-    let (user_handle, existing) = with_store(&state, move |s, _| s.passkey_info(&id)).await?.ok_or_else(ApiError::unauthorized)?;
+    let (user_handle, existing) = store_result(state.store.passkey_info(&id).await)?.ok_or_else(ApiError::unauthorized)?;
     let (ceremony_id, challenge) = state
         .ceremonies
         .begin(CeremonyKind::AddPasskey { profile_id })
@@ -502,7 +488,7 @@ async fn add_passkey_verify(state: web::Data<AccountsState>, req: HttpRequest, b
     }
     let new = check_new_credential(&state.rp, &ceremony.challenge, credential)?;
     let id = profile_id.clone();
-    if !with_store(&state, move |s, _| s.add_passkey(&id, &new.credential_id, &new.public_key, new.sign_count)).await? {
+    if !store_result(state.store.add_passkey(&id, &new.credential_id, &new.public_key, new.sign_count).await)? {
         return Err(ApiError::conflict("this passkey is already registered"));
     }
     current_profile(&state, profile_id).await
@@ -585,10 +571,10 @@ async fn google_verify(state: web::Data<AccountsState>, body: web::Json<GoogleVe
     drop((id_token, claims, sub));
 
     let (profile_id, created) = match link_profile_id {
-        None => with_store(&state, move |s, _| s.google_sign_in(&subject)).await?,
+        None => store_result(state.store.google_sign_in(&subject).await)?,
         Some(profile_id) => {
             let id = profile_id.clone();
-            match with_store(&state, move |s, _| s.link_google(&id, &subject)).await? {
+            match store_result(state.store.link_google(&id, &subject).await)? {
                 LinkOutcome::Linked | LinkOutcome::AlreadyLinked => (profile_id, false),
                 LinkOutcome::LinkedElsewhere => return Err(ApiError::conflict("this Google account is already linked to another profile")),
                 LinkOutcome::ProfileHasAnother => return Err(ApiError::conflict("this profile is already linked to another Google account; unlink it first")),
@@ -616,7 +602,7 @@ async fn logout(state: web::Data<AccountsState>, req: HttpRequest) -> Result<Htt
 /// GET /api/v1/profile
 async fn get_profile(state: web::Data<AccountsState>, req: HttpRequest) -> Result<HttpResponse, ApiError> {
     let profile_id = session_profile(&state, &req)?;
-    let profile = with_store(&state, move |s, w| s.profile(&profile_id, w)).await?.ok_or_else(ApiError::unauthorized)?;
+    let profile = store_result(state.store.profile(&profile_id, &state.weights).await)?.ok_or_else(ApiError::unauthorized)?;
     Ok(HttpResponse::Ok().json(profile))
 }
 
@@ -649,10 +635,10 @@ async fn put_profile(state: web::Data<AccountsState>, req: HttpRequest, body: we
         }
     };
     let id = profile_id.clone();
-    if !with_store(&state, move |s, _| s.update_profile(&id, display_name, panel_prefs)).await? {
+    if !store_result(state.store.update_profile(&id, display_name, panel_prefs).await)? {
         return Err(ApiError::unauthorized());
     }
-    let profile = with_store(&state, move |s, w| s.profile(&profile_id, w)).await?.ok_or_else(ApiError::unauthorized)?;
+    let profile = store_result(state.store.profile(&profile_id, &state.weights).await)?.ok_or_else(ApiError::unauthorized)?;
     Ok(HttpResponse::Ok().json(profile))
 }
 
@@ -662,7 +648,7 @@ async fn put_profile(state: web::Data<AccountsState>, req: HttpRequest, body: we
 async fn delete_profile(state: web::Data<AccountsState>, req: HttpRequest) -> Result<HttpResponse, ApiError> {
     let profile_id = session_profile(&state, &req)?;
     let id = profile_id.clone();
-    with_store(&state, move |s, _| s.delete_profile(&id)).await?;
+    store_result(state.store.delete_profile(&id).await)?;
     state.sessions.revoke_profile(&profile_id);
     Ok(HttpResponse::NoContent().finish())
 }
@@ -672,7 +658,7 @@ async fn delete_profile(state: web::Data<AccountsState>, req: HttpRequest) -> Re
 async fn unlink_google(state: web::Data<AccountsState>, req: HttpRequest) -> Result<HttpResponse, ApiError> {
     let profile_id = session_profile(&state, &req)?;
     let id = profile_id.clone();
-    match with_store(&state, move |s, _| s.unlink_google(&id)).await? {
+    match store_result(state.store.unlink_google(&id).await)? {
         UnlinkOutcome::Unlinked => current_profile(&state, profile_id).await,
         UnlinkOutcome::NotLinked => Err(ApiError::not_found("no Google account is linked to this profile")),
         UnlinkOutcome::LastMethod => Err(ApiError::conflict("Google is this profile's only sign-in method: add a passkey first")),
@@ -691,9 +677,9 @@ async fn redeem_invitation(state: web::Data<AccountsState>, req: HttpRequest, bo
     }
     let code_hash: [u8; 32] = Sha256::digest(code.as_bytes()).into();
     let id = profile_id.clone();
-    match with_store(&state, move |s, _| s.redeem(&id, &code_hash)).await? {
+    match store_result(state.store.redeem(&id, &code_hash).await)? {
         RedeemOutcome::Redeemed => {
-            let profile = with_store(&state, move |s, w| s.profile(&profile_id, w)).await?.ok_or_else(ApiError::unauthorized)?;
+            let profile = store_result(state.store.profile(&profile_id, &state.weights).await)?.ok_or_else(ApiError::unauthorized)?;
             Ok(HttpResponse::Ok().json(profile))
         }
         RedeemOutcome::UnknownOrUsed => Err(ApiError::not_found("invitation code unknown or already used")),
@@ -712,7 +698,7 @@ async fn pledge_status(state: web::Data<AccountsState>, req: HttpRequest, path: 
     let profile_id = session_profile(&state, &req)?;
     let panel_id = path.into_inner();
     check_panel_id(&panel_id)?;
-    let view = with_store(&state, move |s, w| s.membership(&profile_id, &panel_id, w)).await?.ok_or_else(|| ApiError::not_found(NO_MEMBERSHIP))?;
+    let view = store_result(state.store.membership(&profile_id, &panel_id, &state.weights).await)?.ok_or_else(|| ApiError::not_found(NO_MEMBERSHIP))?;
     Ok(HttpResponse::Ok().json(view))
 }
 
@@ -732,7 +718,7 @@ async fn pledge(state: web::Data<AccountsState>, req: HttpRequest, path: web::Pa
     match kyc::pledge_gate(&profile_id, &panel_id) {
         KycDecision::NotRequired => {}
     }
-    match with_store(&state, move |s, w| s.pledge(&profile_id, &panel_id, units, w)).await? {
+    match store_result(state.store.pledge(&profile_id, &panel_id, units, &state.weights).await)? {
         PledgeOutcome::Pledged(view) => Ok(HttpResponse::Ok().json(view)),
         PledgeOutcome::LimitReached(view) => Ok(limit_reached(view)),
         PledgeOutcome::NoMembership => Err(ApiError::not_found(NO_MEMBERSHIP)),

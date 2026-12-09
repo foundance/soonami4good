@@ -64,8 +64,8 @@ fn config() -> GoogleConfig {
     }
 }
 
-fn google_state(fake: &Arc<FakeGoogle>, clock: Clock) -> web::Data<AccountsState> {
-    let base = state(RoleWeights::default(), clock);
+async fn google_state(fake: &Arc<FakeGoogle>, clock: Clock) -> web::Data<AccountsState> {
+    let base = state(RoleWeights::default(), clock).await;
     let inner = Arc::try_unwrap(base.into_inner()).ok().expect("unshared state");
     web::Data::new(inner.with_google(config(), Box::new(Idp(fake.clone()))))
 }
@@ -140,7 +140,7 @@ async fn sign_in<S: TestApp<B>, B: MessageBody>(app: &S, fake: &FakeGoogle, sub:
 #[actix_web::test]
 async fn google_sign_in_creates_a_profile_that_a_new_device_recovers() {
     let fake = Arc::new(FakeGoogle::default());
-    let st = google_state(&fake, manual().0);
+    let st = google_state(&fake, manual().0).await;
     let app = app!(st.clone(), vec![ORIGIN.into()]);
 
     let m = send(&app, atest::TestRequest::get().uri("/api/v1/auth/methods")).await;
@@ -183,7 +183,7 @@ async fn google_sign_in_creates_a_profile_that_a_new_device_recovers() {
     assert_ne!(r.body["profile"]["profile_id"], profile_id);
 
     // Only keyed hashes are stored: neither account number appears, and the key decides the value.
-    let rows = st.store.google_rows();
+    let rows = st.store.google_rows().await;
     assert_eq!(rows.len(), 2);
     assert!(rows.iter().any(|(h, p)| h.as_slice() == subject_hash(SUBJECT_KEY.as_bytes(), ADA) && json!(p) == profile_id));
     for (h, _) in &rows {
@@ -195,7 +195,7 @@ async fn google_sign_in_creates_a_profile_that_a_new_device_recovers() {
 #[actix_web::test]
 async fn google_ceremonies_are_bound_to_state_and_nonce_and_used_once() {
     let fake = Arc::new(FakeGoogle::default());
-    let app = app!(google_state(&fake, manual().0), vec![ORIGIN.into()]);
+    let app = app!(google_state(&fake, manual().0).await, vec![ORIGIN.into()]);
 
     // Wrong state: the generic failure, and the ceremony is spent.
     let s = start(&app, None).await;
@@ -244,7 +244,7 @@ async fn google_ceremonies_are_bound_to_state_and_nonce_and_used_once() {
 async fn google_ceremonies_expire_after_ten_minutes() {
     let fake = Arc::new(FakeGoogle::default());
     let (clock, t) = manual();
-    let app = app!(google_state(&fake, clock), vec![ORIGIN.into()]);
+    let app = app!(google_state(&fake, clock).await, vec![ORIGIN.into()]);
     let s = start(&app, None).await;
     let code = issue(&fake, &s.nonce, ADA);
     advance_secs(&t, 10 * 60 + 1);
@@ -254,7 +254,7 @@ async fn google_ceremonies_expire_after_ten_minutes() {
 #[actix_web::test]
 async fn a_passkey_profile_links_google_for_recovery_and_unlinks_it_safely() {
     let fake = Arc::new(FakeGoogle::default());
-    let app = app!(google_state(&fake, manual().0), vec![ORIGIN.into()]);
+    let app = app!(google_state(&fake, manual().0).await, vec![ORIGIN.into()]);
     let mut a = SoftAuthenticator::new();
     let (token, created) = register(&app, &mut a, Some("Ada")).await;
 
@@ -291,7 +291,7 @@ async fn a_passkey_profile_links_google_for_recovery_and_unlinks_it_safely() {
 #[actix_web::test]
 async fn a_google_profile_adds_a_passkey_on_a_new_device() {
     let fake = Arc::new(FakeGoogle::default());
-    let app = app!(google_state(&fake, manual().0), vec![ORIGIN.into()]);
+    let app = app!(google_state(&fake, manual().0).await, vec![ORIGIN.into()]);
     let r = sign_in(&app, &fake, ADA).await;
     let token = r.body["session_token"].as_str().unwrap().to_string();
     let profile_id = r.body["profile"]["profile_id"].clone();
@@ -329,7 +329,7 @@ async fn a_google_profile_adds_a_passkey_on_a_new_device() {
 
 #[actix_web::test]
 async fn without_google_config_the_endpoints_say_so() {
-    let app = app!(default_state(), vec![ORIGIN.into()]);
+    let app = app!(default_state().await, vec![ORIGIN.into()]);
     let m = send(&app, atest::TestRequest::get().uri("/api/v1/auth/methods")).await;
     assert_eq!(m.body, json!({ "passkey": true, "google": false }));
     let r = send(&app, post("/api/v1/auth/google/start", json!({ "redirect_uri": REDIRECT }))).await;

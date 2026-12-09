@@ -17,8 +17,40 @@ services:
       # Required. Provide via a git-ignored .env next to this file or the shell env.
       - WORKER_SECRET=${WORKER_SECRET:?WORKER_SECRET must be set}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}
+      # Account module (docs/11, 13): on only when MONGODB_URI is set, for example
+      # mongodb://relay:<MONGO_PASSWORD>@mongo:27017/?authSource=admin (git-ignored .env; never commit it).
+      - MONGODB_URI=${MONGODB_URI:-}
+      - MONGODB_DB=${MONGODB_DB:-scientific_vote}
+      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-}
+      - WEBAUTHN_ORIGINS=${WEBAUTHN_ORIGINS:-}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_REDIRECT_URIS=${GOOGLE_REDIRECT_URIS:-}
+      - GOOGLE_SUBJECT_KEY=${GOOGLE_SUBJECT_KEY:-}
+    depends_on:
+      - mongo
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8088/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Account store (profiles, invitations, memberships). Reachable by the relay on the compose network and from the
+  # host on loopback only; never publish it on a public interface. Back up the mongo-data volume together with
+  # GOOGLE_SUBJECT_KEY (zk-email/docs/11_ACCOUNTS_PLEDGES_AND_PRIVACY.md, section 5.1).
+  mongo:
+    image: mongo:6.0
+    container_name: zk-mongo
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27017:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=relay
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_PASSWORD:?MONGO_PASSWORD must be set}
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.runCommand({ping:1}).ok' || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -41,6 +73,7 @@ services:
       - LIBP2P_FORCE_PNET=0
 
 volumes:
+  mongo-data:
   ipfs-staging:
   ipfs-data:
 

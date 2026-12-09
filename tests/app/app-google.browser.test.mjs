@@ -22,13 +22,15 @@ import os from "node:os";
 import path from "node:path";
 import { createAppServer, REPO_ROOT } from "../../scripts/serve-app.mjs";
 import { findBrowser, launchBrowser } from "./cdp.mjs";
+import { dropDb, dumpDb, mongoMissing, mongoUri, newDbName } from "./mongo.mjs";
 import { exportBatch, reportResults } from "../../zk-email/vault/vault-batch.mjs";
 
 const exe = findBrowser();
 const relayBin = process.env.RELAY_BIN
   || [".exe", ""].map((ext) => path.join(REPO_ROOT, "zk-email", "relayer", "target", "debug", `zk-email-relayer${ext}`)).find((p) => fs.existsSync(p));
-const missing = [!exe && "a Chromium-based browser (CHROME_PATH)", !relayBin && "the relay binary (cargo build in zk-email/relayer, or RELAY_BIN)"].filter(Boolean);
+const missing = [!exe && "a Chromium-based browser (CHROME_PATH)", !relayBin && "the relay binary (cargo build in zk-email/relayer, or RELAY_BIN)", mongoMissing].filter(Boolean);
 if (missing.length && process.env.REQUIRE_RELAY === "1") throw new Error(`REQUIRE_RELAY=1 but missing: ${missing.join(", ")}`);
+const mongoDb = newDbName();
 const skip = missing.length ? `missing ${missing.join(" and ")}` : false;
 if (skip) console.log(`SKIP app + Google + results browser test: ${skip}`);
 
@@ -211,7 +213,8 @@ before(async () => {
       // Throw-away values for this test process only; none is a deployment secret.
       WORKER_SECRET: crypto.randomBytes(32).toString("hex"),
       BIND_ADDR: `127.0.0.1:${relayPort}`,
-      RELAY_DB_PATH: path.join(tmp, "relay.sqlite3"),
+      MONGODB_URI: mongoUri,
+      MONGODB_DB: mongoDb,
       WEBAUTHN_RP_ID: "localhost",
       WEBAUTHN_ORIGINS: appOrigin,
       CORS_ALLOWED_ORIGINS: appOrigin,
@@ -248,6 +251,7 @@ before(async () => {
 after(async () => {
   if (browser) await browser.close();
   if (relay) relay.kill();
+  if (!skip) dropDb(mongoDb);
   if (server) await new Promise((resolve) => server.close(resolve));
   if (google) await new Promise((resolve) => google.server.close(resolve));
   if (tmp) {
@@ -333,7 +337,7 @@ test("Google sign-in creates a recoverable profile: a new device opens it with i
   google.state.nextSub = SUB_ADA;
 
   // Nothing Google sent besides the account number is stored or logged; the number itself only as a keyed hash.
-  const db = fs.readFileSync(path.join(tmp, "relay.sqlite3")).toString("latin1");
+  const db = dumpDb(mongoDb);
   for (const s of [GOOGLE_EMAIL, GOOGLE_HD, "Ada Lovelace", SUB_ADA, SUB_GRACE, "ya29."]) {
     assert.ok(!db.includes(s), `relay database contains ${s}`);
     assert.ok(!relayLog.includes(s), `relay log contains ${s}`);

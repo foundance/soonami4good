@@ -3,17 +3,18 @@
 //! Step 1 of the agreed app flow (sign in, vote, seal and cast, then results). Signing in creates an
 //! account session. It never says which seat or lane a member holds, and nothing here receives or
 //! stores the voter secret, a seat, an identity commitment, a nullifier, a challenge id or a ballot:
-//! request bodies are parsed with `deny_unknown_fields`, and the SQLite schema has no column for any
-//! of them (`store::tests::schema_has_no_linkable_columns`). Design and privacy limits:
+//! request bodies are parsed with `deny_unknown_fields`, and the MongoDB documents have no field for
+//! any of them (`store::tests::documents_have_no_linkable_fields`). Design and privacy limits:
 //! zk-email/docs/11_ACCOUNTS_PLEDGES_AND_PRIVACY.md. Google sign-in, the recoverable profile that
 //! follows a member to a new device: zk-email/docs/13_GOOGLE_SIGN_IN_AND_RECOVERY.md.
 //!
-//! The module is enabled only when `RELAY_DB_PATH` is set (`config::from_lookup`). The challenge
+//! The module is enabled only when `MONGODB_URI` is set (`config::from_lookup`). The challenge
 //! broker, the worker push path and `WORKER_SECRET` handling in main.rs do not depend on it.
 
 pub mod cbor;
 pub mod config;
 pub mod google;
+pub mod import_sqlite;
 pub mod kyc;
 pub mod routes;
 pub mod sessions;

@@ -94,9 +94,24 @@ impl RoleWeights {
 pub const DEFAULT_SESSION_IDLE_SECS: u64 = 900;
 pub const DEFAULT_SESSION_MAX_SECS: u64 = 28_800;
 
+/// A value that must never reach a log (a MongoDB connection string can carry a password).
+#[derive(Clone)]
+pub struct Redacted(pub String);
+
+impl std::fmt::Debug for Redacted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct AccountsConfig {
-    pub db_path: String,
+    /// MONGODB_URI: where profiles, invitations, memberships and preferences live.
+    pub mongodb_uri: Redacted,
+    /// MONGODB_DB (default `scientific_vote`).
+    pub mongodb_db: String,
+    /// RELAY_SQLITE_IMPORT_PATH: an account SQLite file of an older relay, imported once at startup.
+    pub sqlite_import_path: Option<String>,
     pub rp: RelyingParty,
     pub session_idle_secs: u64,
     pub session_max_secs: u64,
@@ -107,15 +122,25 @@ pub struct AccountsConfig {
 }
 
 /// Reads the configuration through `get` (the process environment in production, a map in
-/// tests). Returns Ok(None) when `RELAY_DB_PATH` is unset: the account module is then disabled.
+/// tests). Returns Ok(None) when `MONGODB_URI` is unset: the account module is then disabled.
 /// Any other missing or invalid value is an error, so a half-configured module never starts.
 pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Result<Option<AccountsConfig>, String> {
     let var = |k: &str| get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-    let Some(db_path) = var("RELAY_DB_PATH") else {
+    let Some(mongodb_uri) = var("MONGODB_URI") else {
+        if var("RELAY_DB_PATH").is_some() {
+            return Err("RELAY_DB_PATH is no longer used: accounts live in MongoDB now. Set MONGODB_URI (and RELAY_SQLITE_IMPORT_PATH to import the old file once)".to_string());
+        }
         return Ok(None);
     };
+    if !(mongodb_uri.starts_with("mongodb://") || mongodb_uri.starts_with("mongodb+srv://")) {
+        return Err("MONGODB_URI must start with mongodb:// or mongodb+srv://".to_string());
+    }
+    let mongodb_db = var("MONGODB_DB").unwrap_or_else(|| "scientific_vote".to_string());
+    if !super::store::valid_db_name(&mongodb_db) {
+        return Err("MONGODB_DB must be 1 to 63 letters, digits, underscores or hyphens".to_string());
+    }
 
-    let rp_id = var("WEBAUTHN_RP_ID").ok_or("WEBAUTHN_RP_ID is required when RELAY_DB_PATH is set")?;
+    let rp_id = var("WEBAUTHN_RP_ID").ok_or("WEBAUTHN_RP_ID is required when MONGODB_URI is set")?;
     if !valid_rp_id(&rp_id) {
         return Err(format!("WEBAUTHN_RP_ID {rp_id:?} must be a lower-case host name without scheme, port or path"));
     }
@@ -124,7 +149,7 @@ pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Result<Option<Accoun
         return Err("WEBAUTHN_RP_NAME must be at most 64 printable characters".to_string());
     }
 
-    let origins_raw = var("WEBAUTHN_ORIGINS").ok_or("WEBAUTHN_ORIGINS is required when RELAY_DB_PATH is set")?;
+    let origins_raw = var("WEBAUTHN_ORIGINS").ok_or("WEBAUTHN_ORIGINS is required when MONGODB_URI is set")?;
     let mut origins = Vec::new();
     for o in origins_raw.split(',').map(str::trim).filter(|o| !o.is_empty()) {
         if !valid_origin(o) {
@@ -156,7 +181,9 @@ pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Result<Option<Accoun
 
     let google = google_from_lookup(get, &origins)?;
     Ok(Some(AccountsConfig {
-        db_path,
+        mongodb_uri: Redacted(mongodb_uri),
+        mongodb_db,
+        sqlite_import_path: var("RELAY_SQLITE_IMPORT_PATH"),
         rp: RelyingParty { id: rp_id, name: rp_name, origins, require_uv },
         session_idle_secs,
         session_max_secs,
@@ -358,7 +385,7 @@ mod tests {
     }
 
     const BASE: [(&str, &str); 3] = [
-        ("RELAY_DB_PATH", "/data/relay.sqlite3"),
+        ("MONGODB_URI", "mongodb://127.0.0.1:27017"),
         ("WEBAUTHN_RP_ID", "vote.example"),
         ("WEBAUTHN_ORIGINS", "https://vote.example, https://app.vote.example:8443"),
     ];
@@ -376,9 +403,32 @@ mod tests {
     }
 
     #[test]
-    fn disabled_without_db_path() {
+    fn disabled_without_mongodb_uri() {
         assert!(from_lookup(&lookup(&[])).unwrap().is_none());
-        assert!(from_lookup(&lookup(&[("RELAY_DB_PATH", "  ")])).unwrap().is_none());
+        assert!(from_lookup(&lookup(&[("MONGODB_URI", "  ")])).unwrap().is_none());
+    }
+
+    #[test]
+    fn the_old_sqlite_variable_alone_is_an_error_not_a_silent_disable() {
+        let err = from_lookup(&lookup(&[("RELAY_DB_PATH", "/data/relay.sqlite3")])).unwrap_err();
+        assert!(err.contains("MONGODB_URI") && err.contains("RELAY_SQLITE_IMPORT_PATH"));
+    }
+
+    #[test]
+    fn mongodb_settings_are_validated_and_never_printed() {
+        let c = from_lookup(&lookup(&BASE)).unwrap().unwrap();
+        assert_eq!(c.mongodb_db, "scientific_vote", "default database name");
+        let mut pairs = BASE.to_vec();
+        pairs[0] = ("MONGODB_URI", "mongodb://relay:hunter2@127.0.0.1:27017/?authSource=admin");
+        pairs.push(("MONGODB_DB", "rational_process"));
+        let c = from_lookup(&lookup(&pairs)).unwrap().unwrap();
+        assert_eq!(c.mongodb_db, "rational_process");
+        assert!(!format!("{c:?}").contains("hunter2"), "the connection string is redacted in Debug output");
+        for bad in [("MONGODB_URI", "postgres://x"), ("MONGODB_DB", "a b"), ("MONGODB_DB", "a.b")] {
+            let mut pairs = BASE.to_vec();
+            pairs.push(bad);
+            assert!(from_lookup(&lookup(&pairs)).is_err(), "{bad:?}");
+        }
     }
 
     #[test]
