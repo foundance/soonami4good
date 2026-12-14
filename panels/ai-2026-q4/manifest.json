@@ -25,7 +25,7 @@
     "dkim_key_snapshot": null,
     "voting_closes_at": "2027-01-07T11:30:02.000Z",
     "relay_url": null,
-    "mail_domain": null,
+    "mail_domain": "soonami4good.org",
     "artifacts": {
       "wasm_url": null,
       "zkey_url": null,

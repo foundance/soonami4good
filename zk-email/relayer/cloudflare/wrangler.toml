@@ -27,8 +27,8 @@ compatibility_date = "2024-10-01"
 
 [vars]
 BACKEND_API_URL = "https://relay.soonami.io"   # placeholder: relay HTTPS origin
-MAIL_DOMAIN = "verify.example.org"             # placeholder: dedicated verification mail domain
+MAIL_DOMAIN = "soonami4good.org"               # verification mail domain (Email Routing catch-all to this worker)
 
 [env.production]
 name = "zk-email-verifier-worker-prod"
-vars = { BACKEND_API_URL = "https://relay.soonami.io", MAIL_DOMAIN = "verify.example.org" }
+vars = { BACKEND_API_URL = "https://relay.soonami.io", MAIL_DOMAIN = "soonami4good.org" }

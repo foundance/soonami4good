@@ -46,6 +46,19 @@ treat them as the *target design*, not the current state.
   `Poseidon(1, voterSecret)` by DKIM-signed email. Residual risks (timing, network metadata, small
   anonymity sets) are listed in `zk-email/docs/10_ANONYMITY_AND_ENROLLMENT.md`.
 
+## Dev deployment on Hetzner (2026-12-09)
+
+This is a **dev / showcase** deployment on the Hetzner host that already serves rationalprocess.soonami.io. It is not a production election, and it does not include a merge to master, a non-demo Sepolia broadcast, or mainnet.
+
+| Step | State on 2026-12-09 |
+|---|---|
+| relay.soonami.io DNS | Dedicated A 5.222.21.159 and AAAA 2a01:4f9:c012:8bd::1, so the name no longer falls through the wildcard to 217.160.5.215. |
+| TLS for relay.soonami.io | Let's Encrypt certificate issued (expires 2027-03-09). nginx proxies HTTPS to 127.0.0.1:8088. Until the relay container is up, HTTPS returns 502. |
+| MongoDB account store | Running as zk-mongo (mongo:6.0), loopback 127.0.0.1:27017 only, WiredTiger cache 0.25 GB, memory limit 384 MB. IPFS is not started on this 1 GB host. |
+| Relay and auth container | Not running yet. Image build failed on rust:1.85-bookworm because mongodb 3.10 needs rustc 1.88 or newer. Rebuilding with rust:1.93-bookworm. |
+| App wiring | Live panel manifest config.relay_url is still null, so the app still offers the labelled local preview. Point it at https://relay.soonami.io only after the relay answers /health. Keep status demo. |
+| Cloudflare Email Worker | Script zk-email-verifier-worker is uploaded. Vars: BACKEND_API_URL=https://relay.soonami.io, MAIL_DOMAIN=soonami4good.org. Email Routing is enabled on soonami4good.org with a catch-all to the worker. Apex MX for soonami.io stays Google (smtp.google.com). WORKER_SECRET is not set on the worker yet, so it fails closed. |
+| Google OAuth client | Still missing. Redirect URI to register: https://rationalprocess.soonami.io/app/. GOOGLE_SUBJECT_KEY is generated on the server and held aside until the client exists. Passkeys can run without Google. |
 ## Path to production (each step needs owner sign-off where marked)
 
 1. Merge `dev` after review.
