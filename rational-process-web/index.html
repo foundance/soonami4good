@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Rational Process · 42, Scientific Vote by soonami4good</title>
+  <meta name="description" content="The world deserves answers as close to the truth as possible with current knowledge. Five independent groups answer the exact same questions on AI, published side by side on Ethereum." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=20261226-tdmid" />
+</head>
+<body>
+  <!-- Continuous Scroll-Linked Animated Architectural Rule-Line -->
+  <aside class="rule-rail" aria-label="Page chapter progress">
+    <div class="rule-rail__track">
+      <div class="rule-rail__fill" id="ruleFill"></div>
+    </div>
+    <nav class="rule-rail__chapters" aria-label="Section index">
+      <a href="#hero" class="rail-dot is-active" data-section="hero" aria-label="00 · Thesis"><span>00</span><span class="rail-tip" aria-hidden="true"><span class="rail-tip__index">00</span><span class="rail-tip__body"><span class="rail-tip__title">Thesis</span><span class="rail-tip__desc">The core idea, five independent groups answer the same AI questions, published side by side.</span></span></span></a>
+      <a href="#questions" class="rail-dot" data-section="questions" aria-label="01 · Five Questions"><span>01</span><span class="rail-tip" aria-hidden="true"><span class="rail-tip__index">01</span><span class="rail-tip__body"><span class="rail-tip__title">Five Questions</span><span class="rail-tip__desc">The five AI questions for Panel 01, with the side by side consensus observatory.</span></span></span></a>
+      <a href="#how-chosen" class="rail-dot" data-section="how-chosen" aria-label="02 · Open Selection"><span>02</span><span class="rail-tip" aria-hidden="true"><span class="rail-tip__index">02</span><span class="rail-tip__body"><span class="rail-tip__title">Open Selection</span><span class="rail-tip__desc">How questions get chosen without gatekeepers, from all submissions down to five.</span></span></span></a>
+      <a href="#five-groups" class="rail-dot" data-section="five-groups" aria-label="03 · Five Perspectives"><span>03</span><span class="rail-tip" aria-hidden="true"><span class="rail-tip__index">03</span><span class="rail-tip__body"><span class="rail-tip__title">Five Perspectives</span><span class="rail-tip__desc">Scientific Vote, think tanks, AI models, stakeholders, and everyone, never averaged.</span></span></span></a>
+      <a href="#protocol" class="rail-dot" data-section="protocol" aria-label="04 · Verifiable Protocol"><span>04</span><span class="rail-tip" aria-hidden="true"><span class="rail-tip__index">04</span><span class="rail-tip__body"><span class="rail-tip__title">Verifiable Protocol</span><span class="rail-tip__desc">Why the result can be believed, eight cryptographic principles on a public blockchain.</span></span></span></a>
+      <a href="#roadmap" class="rail-dot" data-section="roadmap" aria-label="05 · Fields &amp; 8 Weeks"><span>05</span><span class="rail-tip" aria-hidden="true"><span class="rail-tip__index">05</span><span class="rail-tip__body"><span class="rail-tip__title">Fields &amp; 8 Weeks</span><span class="rail-tip__desc">Five fields, one after another, and the eight week campaign rhythm.</span></span></span></a>
+      <a href="#ecosystem" class="rail-dot" data-section="ecosystem" aria-label="06 · Partners &amp; Contracts"><span>06</span><span class="rail-tip" aria-hidden="true"><span class="rail-tip__index">06</span><span class="rail-tip__body"><span class="rail-tip__title">Partners &amp; Contracts</span><span class="rail-tip__desc">Who builds this, partners, the funding model, and the smart contracts.</span></span></span></a>
+      <a href="#ask" class="rail-dot" data-section="ask" aria-label="07 · Ask Your Question"><span>07</span><span class="rail-tip" aria-hidden="true"><span class="rail-tip__index">07</span><span class="rail-tip__body"><span class="rail-tip__title">Ask Your Question</span><span class="rail-tip__desc">Submit your question by email, join the monthly meeting, and find the footer links.</span></span></span></a>
+    </nav>
+  </aside>
+
+  <!-- Crisp Single-Line Hairline Header -->
+  <header class="site-header" id="siteHeader">
+    <div class="container header-inner">
+      <a href="#hero" class="brand-lockup" aria-label="The Rational Process by soonami4good">
+        <span class="brand-title">The Rational Process <em>· 42</em></span>
+          <span class="brand-divider" aria-hidden="true"></span>
+          <img src="./assets/soonami4good-logo.svg" alt="soonami4good" class="brand-logo brand-logo--soonami" />
+      </a>
+
+      <nav class="header-nav" aria-label="Primary navigation">
+        <a href="#questions">Questions</a>
+        <a href="#how-chosen">Method</a>
+        <a href="#five-groups">Panels</a>
+        <a href="#protocol">Verification</a>
+        <a href="#ecosystem">Contracts</a>
+        <a href="#ask">Participate</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="https://github.com/foundance/soonami4good" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--with-icon"><svg class="gh-icon" viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
+        <a href="https://rationalprocess.soonami.io/app/?panel=ai-2026-q4" target="_blank" rel="noopener noreferrer" class="btn btn--accent">Voting App</a>
+        <button type="button" class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open menu">
+          <span class="nav-toggle__bar" aria-hidden="true"></span>
+          <span class="nav-toggle__bar" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+    <nav class="mobile-menu" id="mobileMenu" aria-label="Mobile navigation" hidden>
+      <a href="#questions"><span>01</span>Questions</a>
+      <a href="#how-chosen"><span>02</span>Method</a>
+      <a href="#five-groups"><span>03</span>Panels</a>
+      <a href="#protocol"><span>04</span>Verification</a>
+      <a href="#ecosystem"><span>05</span>Contracts</a>
+      <a href="#ask"><span>06</span>Participate</a>
+      <a href="https://github.com/foundance/soonami4good" target="_blank" rel="noopener noreferrer" class="mobile-menu__ext"><span>&#8599;</span><svg class="gh-icon" viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ===================================================================
+         SECTION 00 — HERO (Lighter 2-Beat Copy + Typewriter Question Spotlight)
+         =================================================================== -->
+    <section class="section section--dark hero" id="hero" data-chapter="00">
+      <canvas id="heroCanvas" class="hero__canvas" aria-hidden="true"></canvas>
+      <div class="hero__scrim" aria-hidden="true"></div>
+
+      <div class="container hero__grid">
+        <div class="hero__left">
+          <p class="eyebrow">
+            Scientific Vote · soonami4good · Panel 01 / AI
+          </p>
+
+          <!-- Beat 1 + Beat 2: Airy 2-beat editorial split (zero repetition, 100% verbatim) -->
+          <h1 class="hero__headline">
+            The world deserves to know the <em>Truth</em>.
+            <span class="hero__beat2 hero__subtitle">Define the process to answer it with us.</span>
+          </h1>
+
+          <p class="hero__lead">
+            Five independent groups answer the exact same questions on AI, published side by side, never averaged.
+          </p>
+
+          <div class="hero__cta-row">
+            <a href="#ask" class="btn btn--accent btn--lg">Submit your question</a>
+            <a href="#questions" class="btn btn--outline-light btn--lg">Explore the five questions</a>
+          </div>
+          <p class="micro-note">One sentence. Thirty seconds. No sign-up required.</p>
+        </div>
+
+        <!-- Right column: Single-Question Typewriter Spotlight + Bespoke Art Plate -->
+        <aside class="hero__spotlight" id="heroSpotlight" aria-label="Five questions on artificial intelligence spotlight">
+          <div class="spotlight__head">
+            <span class="eyebrow eyebrow--tight">Five questions on AI</span>
+            <span class="ledger__badge"><span id="spotlightCounter">01 / 05</span></span>
+          </div>
+
+          <div class="spotlight__media">
+            <img src="./assets/q1.png" alt="Editorial illustration for the active AI question" id="spotlightImg" class="spotlight__img" />
+            <div class="spotlight__caption" id="spotlightTopic">01 · Cognitive Capability (25-Year Horizon)</div>
+          </div>
+
+          <div class="spotlight__stage">
+            <p class="spotlight__question" aria-live="polite">
+              <span id="spotlightText">Will artificial intelligence surpass human capability in virtually every cognitive field within the next 25 years?</span><span class="type-cursor" aria-hidden="true"></span>
+            </p>
+            <div class="spotlight__progress" aria-hidden="true">
+              <span class="spotlight__progress-bar" id="spotlightProgress"></span>
+            </div>
+          </div>
+
+          <div class="spotlight__controls">
+            <div class="spotlight__dots" role="tablist" aria-label="Choose hero spotlight question">
+              <button type="button" class="sp-pill is-active" data-q="0" role="tab" aria-selected="true">01</button>
+              <button type="button" class="sp-pill" data-q="1" role="tab" aria-selected="false">02</button>
+              <button type="button" class="sp-pill" data-q="2" role="tab" aria-selected="false">03</button>
+              <button type="button" class="sp-pill" data-q="3" role="tab" aria-selected="false">04</button>
+              <button type="button" class="sp-pill" data-q="4" role="tab" aria-selected="false">05</button>
+            </div>
+            <a href="#questions" class="text-link text-link--light" id="heroJumpLink">Inspect in Observatory &rarr;</a>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Partner Bar Anchoring Hero Inside First Viewport -->
+      <div class="container hero__partners">
+        <span class="eyebrow eyebrow--tight">In partnership with rationalprocess.org</span>
+        <div class="partner-strip">
+          <span class="partner-pill"><img src="./assets/code-university-logo.svg" alt="CODE University of Applied Sciences" class="partner-mark partner-mark--code" /></span>
+          <span class="partner-pill partner-pill--light"><img src="./assets/partner-logo.png" alt="rationalprocess.org partner" class="partner-mark partner-mark--img" /></span>
+          <span class="partner-pill"><img src="./assets/rethink-logo.png" alt="Rethink Finance" class="partner-mark partner-mark--rethink" /></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 01 — FIVE QUESTIONS + NYT-GRADE CONSENSUS OBSERVATORY
+         =================================================================== -->
+    <section class="section section--light" id="questions" data-chapter="01">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="eyebrow eyebrow--dark">01 · Panel 01, Artificial Intelligence</p>
+          <h2>Five questions on artificial intelligence</h2>
+          <p class="section-lead">
+            Right now, the loudest voices and the largest marketing budgets shape AI policy. We built a checkable alternative: five groups answer the exact same questions on artificial intelligence, and the results are published side by side.
+          </p>
+        </div>
+
+        <div class="observatory reveal">
+          <div class="observatory__tabs" role="tablist" aria-label="Select one of the five AI questions">
+            <button type="button" class="obs-tab is-active" role="tab" aria-selected="true" data-q="0">
+              <span class="obs-tab__num">01</span>
+              <span class="obs-tab__text">Will artificial intelligence surpass human capability in virtually every cognitive field within the next 25 years?</span>
+            </button>
+            <button type="button" class="obs-tab" role="tab" aria-selected="false" data-q="1">
+              <span class="obs-tab__num">02</span>
+              <span class="obs-tab__text">On balance, will AI create more economic value and jobs than it destroys?</span>
+            </button>
+            <button type="button" class="obs-tab" role="tab" aria-selected="false" data-q="2">
+              <span class="obs-tab__num">03</span>
+              <span class="obs-tab__text">Is the alignment problem solvable, meaning can humanity reliably control AI systems that are more capable than itself?</span>
+            </button>
+            <button type="button" class="obs-tab" role="tab" aria-selected="false" data-q="3">
+              <span class="obs-tab__num">04</span>
+              <span class="obs-tab__text">Considering how AI is likely to develop by 2040, which fields of study or training give today's 16–20-year-olds the best long-term job prospects?</span>
+            </button>
+            <button type="button" class="obs-tab" role="tab" aria-selected="false" data-q="4">
+              <span class="obs-tab__num">05</span>
+              <span class="obs-tab__text">If AI and humanoid robots take over a large share of today's jobs by 2040, how should society respond?</span>
+            </button>
+          </div>
+
+          <div class="observatory__detail">
+            <div class="obs-card">
+              <div class="obs-card__meta">
+                <span class="eyebrow eyebrow--dark" id="obsMetaTag">Question 01 · Quantitative Scale (1–10)</span>
+                <span class="obs-pill" id="obsModePill">Stance + Conviction</span>
+              </div>
+              <h3 class="obs-card__question" id="obsQuestionTitle">
+                Will artificial intelligence surpass human capability in virtually every cognitive field within the next 25 years?
+              </h3>
+              <p class="obs-card__copy" id="obsHowCopy">
+                For questions 01 to 03, choose where you stand, from 1 (strongly disagree) to 10 (strongly agree), and how strongly you hold that view. You may also answer that you have no opinion.
+              </p>
+
+              <!-- NYT/Bloomberg-Grade Side-by-Side Comparative Chart -->
+              <div class="spectrum-box" id="spectrumBox" aria-label="Side-by-side five-group publication layout">
+                <div class="spectrum-box__head">
+                  <span class="eyebrow eyebrow--dark eyebrow--tight">Published side by side · Never averaged</span>
+                  <span class="spectrum-scale-labels" id="spectrumScaleLabels">Illustrative distribution · 1–10 scale</span>
+                </div>
+                <div class="spectrum-axis" id="spectrumAxis" aria-hidden="true">
+                  <span class="spectrum-axis__spacer"></span>
+                  <div class="spectrum-axis__ticks">
+                    <span>1 · Disagree</span>
+                    <span>5.5</span>
+                    <span>10 · Agree</span>
+                  </div>
+                  <span class="spectrum-axis__spacer"></span>
+                </div>
+                <div class="spectrum-lanes" id="spectrumLanes"></div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <article class="ballot-landscape reveal" aria-label="How you answer">
+          <div class="ballot-landscape__copy">
+            <div class="obs-actions">
+              <a href="https://rationalprocess.soonami.io/app/?panel=ai-2026-q4" target="_blank" rel="noopener noreferrer" class="btn btn--dark">Try the voting app (demo)</a>
+              <a href="https://rationalprocess.soonami.io/app/?panel=ai-2026-q4&amp;view=enrol" target="_blank" rel="noopener noreferrer" class="btn btn--outline-dark">Enrol with DEMO KYC (simulated)</a>
+            </div>
+            <div class="demo-disclaimer">
+              <p><strong>Demo panel:</strong> You can try the voting app today, though no ballot is recorded on a blockchain yet.</p>
+              <p><strong>DEMO KYC:</strong> Enrolment in the demo uses a simulated identity check, so no real identity is verified. Your voter secret stays in your browser, and a demo ballot proven with the light circuit is verified locally without being cast on-chain.</p>
+            </div>
+          </div>
+          <figure class="ballot-landscape__media">
+            <img src="./assets/how-you-answer-graphic.png" alt="Topographic density map showing stance on the horizontal axis and conviction strength on the vertical axis" />
+            <figcaption class="ballot-landscape__caption">
+              <span class="eyebrow eyebrow--tight">Fig. 01 · Two-Dimensional Ballot Topography</span>
+              <p><strong>How you answer:</strong> Every ballot maps both where you stand and how strongly you hold that view, revealing clusters of certainty and genuine uncertainty rather than flattening them into one headline percentage.</p>
+            </figcaption>
+          </figure>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 02 — OPEN SELECTION & ARCHITECTURAL CASCADE FUNNEL
+         =================================================================== -->
+    <section class="section section--sand" id="how-chosen" data-chapter="02">
+      <div class="container">
+        <div class="split-intro reveal">
+          <div>
+            <p class="eyebrow eyebrow--dark">02 · Agenda Without Gatekeepers</p>
+            <h2>Which question should The Rational Process answer?</h2>
+          </div>
+          <p class="section-lead">
+            In most research, committees, funders, and editors quietly decide which questions ever reach the table. Here, nobody pre-selects the agenda in advance.
+          </p>
+        </div>
+
+        <!-- 3-Step Editorial Process with High-Contrast Hover & Archival Numerals -->
+        <div class="steps-grid reveal">
+          <article class="step-item">
+            <div class="step-item__top">
+              <span class="step-item__num">Step 01</span>
+              <span class="step-item__glyph" aria-hidden="true">01</span>
+            </div>
+            <h3>You ask your question</h3>
+            <p>No login, no qualification, no institutional credentials required. A single honest sentence puts a question into the public record.</p>
+          </article>
+          <article class="step-item">
+            <div class="step-item__top">
+              <span class="step-item__num">Step 02</span>
+              <span class="step-item__glyph" aria-hidden="true">02</span>
+            </div>
+            <h3>Everyone votes</h3>
+            <p>Which of the submitted questions matters most? One vote each, with live standings open to everyone.</p>
+          </article>
+          <article class="step-item step-item--accent">
+            <div class="step-item__top">
+              <span class="step-item__num">Step 03</span>
+              <span class="step-item__glyph" aria-hidden="true">03</span>
+            </div>
+            <h3>The 300 answer</h3>
+            <p>The five most-voted questions go directly to the 300 leading researchers of each field and to the world's top think tanks, and get answered in full.</p>
+          </article>
+        </div>
+
+        <!-- Proportional Architectural Cascade Funnel (All -> 100 -> 10 -> 5) -->
+        <div class="funnel-block reveal">
+          <div class="funnel-block__head">
+            <div>
+              <p class="eyebrow eyebrow--dark">Public Selection Funnel · All &rarr; 100 &rarr; 10 &rarr; 5</p>
+              <h3>Out of every question, five.</h3>
+            </div>
+            <p>Questions are merged, never deleted. Every submission stays public permanently, including the ones nobody picks.</p>
+          </div>
+
+          <div class="cascade-grid">
+            <article class="cascade-col" style="--bar-pct: 100%">
+              <div class="cascade-col__visual">
+                <div class="cascade-pillar"><span class="cascade-pillar__fill"></span></div>
+              </div>
+              <div class="cascade-col__body">
+                <div class="cascade-col__num">All</div>
+                <strong>Questions submitted</strong>
+                <p>From everyone, across all five fields, with zero pre-selection.</p>
+              </div>
+            </article>
+
+            <article class="cascade-col" style="--bar-pct: 68%">
+              <div class="cascade-col__visual">
+                <div class="cascade-pillar"><span class="cascade-pillar__fill"></span></div>
+              </div>
+              <div class="cascade-col__body">
+                <div class="cascade-col__num">100</div>
+                <strong>After merging</strong>
+                <p>Duplicates are grouped under published rules, open to inspection.</p>
+              </div>
+            </article>
+
+            <article class="cascade-col" style="--bar-pct: 38%">
+              <div class="cascade-col__visual">
+                <div class="cascade-pillar"><span class="cascade-pillar__fill"></span></div>
+              </div>
+              <div class="cascade-col__body">
+                <div class="cascade-col__num">10</div>
+                <strong>On the ballot</strong>
+                <p>The ten most-chosen questions, visible publicly for two weeks.</p>
+              </div>
+            </article>
+
+            <article class="cascade-col cascade-col--final" style="--bar-pct: 22%">
+              <div class="cascade-col__visual">
+                <div class="cascade-pillar"><span class="cascade-pillar__fill"></span></div>
+              </div>
+              <div class="cascade-col__body">
+                <div class="cascade-col__num">5</div>
+                <strong>Questions of the year</strong>
+                <p>Sent to the 300 leading researchers of each field and to the best think tanks.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 03 — FIVE GROUPS SIDE BY SIDE + BESPOKE GEOMETRIC GLYPHS
+         =================================================================== -->
+    <section class="section section--light" id="five-groups" data-chapter="03">
+      <div class="process-mesh" aria-hidden="true">
+        <canvas id="processCanvas" class="process-mesh__canvas"></canvas>
+      </div>
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="eyebrow eyebrow--dark">03 · The Process We Are Building</p>
+          <h2>Five groups answer side by side. Never averaged.</h2>
+          <p class="section-lead">
+            Once the five questions are settled, five distinct groups answer each one independently. We never collapse them into a single blended score, the distance between them is the finding itself.
+          </p>
+        </div>
+
+        <div class="groups-ledger reveal">
+          <article class="group-row">
+            <span class="group-row__glyph" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 18h8"/>
+                <path d="M3 21h18"/>
+                <path d="M14 21a7 7 0 1 0 0-14h-1"/>
+                <path d="M9 14h2"/>
+                <path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/>
+                <path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/>
+              </svg>
+            </span>
+            <h3 class="group-row__name"><span class="group-row__num">01</span> Scientific Vote</h3>
+            <p class="group-row__desc">300 independent top researchers, selected by a published open algorithm from public bibliometric data, with no financial ties to commercial AI labs. Anyone can re-derive the exact same panel.</p>
+            <span class="group-row__tag">Algorithmic · Independent</span>
+          </article>
+
+          <article class="group-row">
+            <span class="group-row__glyph" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/>
+                <path d="M9 18h6"/>
+                <path d="M10 21h4"/>
+              </svg>
+            </span>
+            <h3 class="group-row__name"><span class="group-row__num">02</span> Think tanks</h3>
+            <p class="group-row__desc">Leading institutes and research organisations answer as institutions, publishing their structured reasoning alongside their stance, never just a bare number.</p>
+            <span class="group-row__tag">Institutional · Reasoned</span>
+          </article>
+
+          <article class="group-row">
+            <span class="group-row__glyph" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="5" cy="6" r="2"/>
+                <circle cx="5" cy="18" r="2"/>
+                <circle cx="12" cy="12" r="2.2"/>
+                <circle cx="19" cy="6" r="2"/>
+                <circle cx="19" cy="18" r="2"/>
+                <path d="M6.7 7.1 10.2 10.5M6.7 16.9 10.2 13.5M13.8 10.5 17.3 7.1M13.8 13.5 17.3 16.9M7 6h10M7 18h10"/>
+              </svg>
+            </span>
+            <h3 class="group-row__name"><span class="group-row__num">03</span> Artificial intelligence</h3>
+            <p class="group-row__desc">All major AI models answer the exact same questions. Their responses sit transparently beside the human panels, never in place of them.</p>
+            <span class="group-row__tag">Benchmark · Transparent</span>
+          </article>
+
+          <article class="group-row">
+            <span class="group-row__glyph" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="7" width="18" height="13" rx="2"/>
+                <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                <path d="M3 13h18"/>
+                <path d="M12 11v4"/>
+              </svg>
+            </span>
+            <h3 class="group-row__name"><span class="group-row__num">04</span> Stakeholders</h3>
+            <p class="group-row__desc">Industry researchers, founders, investors, and everyone who earns a living in the field. Financial interests are declared and published directly next to every named ballot.</p>
+            <span class="group-row__tag">Disclosed · Named</span>
+          </article>
+
+          <article class="group-row">
+            <span class="group-row__glyph" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="3"/>
+                <path d="M6.5 20a5.5 5.5 0 0 1 11 0"/>
+                <circle cx="5" cy="10" r="2"/>
+                <path d="M2 19a3.5 3.5 0 0 1 4.5-3.3"/>
+                <circle cx="19" cy="10" r="2"/>
+                <path d="M22 19a3.5 3.5 0 0 0-4.5-3.3"/>
+              </svg>
+            </span>
+            <h3 class="group-row__name"><span class="group-row__num">05</span> Everyone <span class="demo-chip">demo</span></h3>
+            <p class="group-row__desc">Open public participation, one person, one ballot, broken down by country and published alongside the specialist panels. Personhood verification is not designed yet.</p>
+            <span class="group-row__tag">Public · Global</span>
+          </article>
+        </div>
+
+        <!-- Elevated Editorial Centerpiece: Politicians & Media -->
+        <aside class="media-callout reveal">
+          <div class="media-callout__eyebrow">
+            <span class="signal-dot" aria-hidden="true"></span>
+            <span class="eyebrow eyebrow--tight">Then, not an answering group</span>
+          </div>
+          <div class="media-callout__body">
+            <h3>Politicians &amp; media</h3>
+            <p>Politicians and media do not cast ballots in the panels. Once the five independent groups have spoken, we bring them in to communicate the results and carry the findings into public debate.</p>
+          </div>
+          <div class="media-callout__rule">
+            <span>Role: Public communication &amp; debate</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 04 — WHY THE RESULT CAN BE BELIEVED (Dark Obsidian + Icons)
+         =================================================================== -->
+    <section class="section section--dark" id="protocol" data-chapter="04">
+      <div class="container">
+        <div class="protocol-hero reveal">
+          <div>
+            <p class="eyebrow">
+              <span class="signal-dot" aria-hidden="true"></span>
+              04 · Cryptographic Integrity
+            </p>
+            <h2>Why the result can be believed.</h2>
+            <p class="section-lead section-lead--light">
+              The process runs on a public blockchain, not as decoration, and not for hype. It is the structural guarantee that nobody can quietly alter a result afterwards, buy the operator, or switch the archive off.
+            </p>
+          </div>
+          <figure class="protocol-plate">
+            <img src="./assets/editorial-observatory-plate.jpg" alt="Architectural illustration of five optical lenses aligned along a topographic meridian" />
+            <figcaption>
+              <span>Fig. 04, Five independent optical lanes aligned on a single verifiable meridian.</span>
+              <span class="plate-tag">Ethereum · Groth16</span>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="principles-grid reveal">
+          <article class="principle">
+            <div class="principle__head">
+              <span class="principle__idx">01</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18"/></svg>
+            </div>
+            <h3>Global and borderless</h3>
+            <p>The same question, the same answer everywhere. No government or jurisdiction can opt out.</p>
+          </article>
+          <article class="principle">
+            <div class="principle__head">
+              <span class="principle__idx">02</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="2.5"/></svg>
+            </div>
+            <h3>Transparent</h3>
+            <p>Every ballot can be independently checked, and every selection rule is published in the open.</p>
+          </article>
+          <article class="principle">
+            <div class="principle__head">
+              <span class="principle__idx">03</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.2 7.2L15.8 7.2M7.2 8.2L10.8 15.8M16.8 8.2L13.2 15.8"/></svg>
+            </div>
+            <h3>Decentralised</h3>
+            <p>No central operator anyone could acquire or pressure. Over time, no single organisation stands behind it.</p>
+          </article>
+          <article class="principle">
+            <div class="principle__head">
+              <span class="principle__idx">04</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>
+            </div>
+            <h3>Open source</h3>
+            <p>The entire method, from bibliometric selection to voting circuits, is open, not just the final chart.</p>
+          </article>
+          <article class="principle">
+            <div class="principle__head">
+              <span class="principle__idx">05</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.6"/></svg>
+            </div>
+            <h3>No access restrictions</h3>
+            <p>No closed committee decides who is allowed to submit a question or inspect the ledger.</p>
+          </article>
+          <article class="principle">
+            <div class="principle__head">
+              <span class="principle__idx">06</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h14"/><circle cx="18" cy="12" r="2"/></svg>
+            </div>
+            <h3>Clear rules for taking part</h3>
+            <p>The algorithm decides, and the rule is fixed publicly before anyone knows which names emerge.</p>
+          </article>
+          <article class="principle">
+            <div class="principle__head">
+              <span class="principle__idx">07</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+            </div>
+            <h3>Not forgeable</h3>
+            <p>No seat on a panel can be impersonated or claimed by someone else. Each researcher proves their own.</p>
+          </article>
+          <article class="principle">
+            <div class="principle__head">
+              <span class="principle__idx">08</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h12v18l-6-3-6 3V3z"/></svg>
+            </div>
+            <h3>Immutable</h3>
+            <p>What was voted remains exactly as it was recorded, unchangeable by anyone, including us.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 05 — INTERACTIVE FIVE FIELDS & ANIMATED 8-WEEK SPINE
+         =================================================================== -->
+    <section class="section section--light" id="roadmap" data-chapter="05">
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="eyebrow eyebrow--dark">05 · Sequential Rollout · Select any field to inspect scope</p>
+          <h2>Five fields. One after another.</h2>
+          <p class="section-lead">
+            Each field receives its own independent panel of 300 researchers. The methodology carries over intact; only the field definition is rebuilt from scratch.
+          </p>
+        </div>
+
+        <ol class="fields-strip reveal" id="fieldsStrip">
+          <li class="field-card is-live is-selected" data-field="0">
+            <button type="button" class="field-card__btn" aria-pressed="true">
+              <span class="field-card__num">01</span>
+              <h3>Artificial Intelligence</h3>
+              <span class="field-card__status field-card__status--live"><span class="signal-dot" aria-hidden="true"></span>Panel 01 · in build</span>
+            </button>
+          </li>
+          <li class="field-card" data-field="1">
+            <button type="button" class="field-card__btn" aria-pressed="false">
+              <span class="field-card__num">02</span>
+              <h3>Quantum</h3>
+              <span class="field-card__status">planned</span>
+            </button>
+          </li>
+          <li class="field-card" data-field="2">
+            <button type="button" class="field-card__btn" aria-pressed="false">
+              <span class="field-card__num">03</span>
+              <h3>Nutrition</h3>
+              <span class="field-card__status">planned</span>
+            </button>
+          </li>
+          <li class="field-card" data-field="3">
+            <button type="button" class="field-card__btn" aria-pressed="false">
+              <span class="field-card__num">04</span>
+              <h3>Education</h3>
+              <span class="field-card__status">planned</span>
+            </button>
+          </li>
+          <li class="field-card" data-field="4">
+            <button type="button" class="field-card__btn" aria-pressed="false">
+              <span class="field-card__num">05</span>
+              <h3>Climate</h3>
+              <span class="field-card__status">planned</span>
+            </button>
+          </li>
+        </ol>
+
+        <!-- Live Interactive Field Scope Readout -->
+        <div class="field-preview reveal" id="fieldPreview">
+          <div class="field-preview__meta">
+            <span class="eyebrow eyebrow--dark eyebrow--tight" id="fieldPreviewTag">Panel 01 · Active Build</span>
+            <h3 id="fieldPreviewTitle">Artificial Intelligence, 300 Independent Researchers</h3>
+          </div>
+          <p id="fieldPreviewDesc">Open bibliometric selection excluding commercial AI lab financial ties. Five verbatim AI questions live in the Sepolia demo app, paired with think tanks, frontier AI models, disclosed stakeholders, and open public participation.</p>
+        </div>
+
+        <!-- Connected Eight-Week Architectural Track with Animated Spine -->
+        <div class="timeline-block reveal">
+          <div class="timeline-block__head">
+            <p class="eyebrow eyebrow--dark">Campaign Rhythm</p>
+            <h3>Eight weeks to the questions of the year.</h3>
+          </div>
+          <ol class="timeline-track">
+            <li class="tl-node">
+              <span class="tl-node__pip" aria-hidden="true"></span>
+              <span class="tl-node__week">Week 1</span>
+              <p><strong>42 appears.</strong> Posters, stickers, a counter, no sender, no explanation.</p>
+            </li>
+            <li class="tl-node">
+              <span class="tl-node__pip" aria-hidden="true"></span>
+              <span class="tl-node__week">Week 2</span>
+              <p><strong>The reveal.</strong> The call goes out and the first questions come in.</p>
+            </li>
+            <li class="tl-node">
+              <span class="tl-node__pip" aria-hidden="true"></span>
+              <span class="tl-node__week">Weeks 3–4</span>
+              <p><strong>Submission phase.</strong> The 300 name their own most important questions.</p>
+            </li>
+            <li class="tl-node">
+              <span class="tl-node__pip" aria-hidden="true"></span>
+              <span class="tl-node__week">Week 5</span>
+              <p><strong>Merging.</strong> Ten questions go to the ballot; all others stay visible.</p>
+            </li>
+            <li class="tl-node">
+              <span class="tl-node__pip" aria-hidden="true"></span>
+              <span class="tl-node__week">Weeks 6–7</span>
+              <p><strong>Voting.</strong> One vote each, with live standings visible throughout.</p>
+            </li>
+            <li class="tl-node tl-node--final">
+              <span class="tl-node__pip" aria-hidden="true"></span>
+              <span class="tl-node__week">Week 8</span>
+              <p><strong>Settled.</strong> The five questions of the year enter the Rational Process.</p>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 06 — ECOSYSTEM, OPTICALLY BALANCED PARTNERS & CONTRACTS
+         =================================================================== -->
+    <section class="section section--sand" id="ecosystem" data-chapter="06">
+      <div class="ecosystem-mesh" aria-hidden="true">
+        <canvas id="ecosystemCanvas" class="ecosystem-mesh__canvas"></canvas>
+      </div>
+      <div class="container">
+        <div class="section-head reveal">
+          <p class="eyebrow eyebrow--dark">06 · Stewardship &amp; On-Chain Proof</p>
+          <h2>Who builds this, and what it lives on.</h2>
+          <p class="section-lead">
+            Built in the open so that no single foundation, donor, or company can ever own the outcome.
+          </p>
+        </div>
+
+        <div class="stewards-grid reveal">
+          <article class="steward-card">
+            <span class="eyebrow eyebrow--dark">Initiative</span>
+            <div class="steward-card__logo">
+              <span class="logo-frame"><img src="./assets/soonami4good-logo.svg" alt="soonami4good" class="steward-logo--soonami" /></span>
+            </div>
+            <h3>soonami4good</h3>
+            <p>A non-profit initiative in the soonami ecosystem. In the long run, no central organisation is meant to run the process, that independence is part of the construction, not a promise for later.</p>
+            <a href="https://soonami4good.org" target="_blank" rel="noopener noreferrer" class="text-link">soonami4good.org &rarr;</a>
+          </article>
+
+          <article class="steward-card">
+            <span class="eyebrow eyebrow--dark">Partners</span>
+            <div class="steward-card__logo steward-card__logo--pair">
+              <span class="logo-frame"><img src="./assets/code-university-logo.svg" alt="CODE University of Applied Sciences" class="steward-logo--code" /></span>
+              <span class="logo-frame"><img src="./assets/partner-logo.png" alt="rationalprocess.org" class="steward-logo--partner" /></span>
+            </div>
+            <h3>Universities and think tanks</h3>
+            <p>CODE University of Applied Sciences in Berlin already works alongside soonami. Students carry the outreach to researchers, the campaign, and the continued development of the selection method.</p>
+            <a href="https://github.com/foundance/rationalprocess" target="_blank" rel="noopener noreferrer" class="text-link text-link--gh"><svg class="gh-icon" viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span>Selection algorithm on GitHub &rarr;</span></a>
+          </article>
+
+          <article class="steward-card">
+            <span class="eyebrow eyebrow--dark">Funding Model</span>
+            <div class="steward-card__logo">
+              <span class="logo-frame"><img src="./assets/rethink-logo.png" alt="Rethink Finance" class="steward-logo--rethink" /></span>
+            </div>
+            <h3>Like a decentralised foundation</h3>
+            <p>Contributors place Ethereum in a Rethink Finance vault. The work is paid strictly from the yield, never from the capital, which can be withdrawn at any time. Price risk and unstaking delays stay with the contributor.</p>
+            <div class="steward-card__actions">
+              <a href="https://app.rethink.finance/details/0x1-sciETH-0x2741408077cd7C7D3943D0142bafAE28c97EAA35/execution-app" target="_blank" rel="noopener noreferrer" class="text-link">
+                Governance Vault (sciETH) &rarr;
+              </a>
+              <button type="button" class="copy-chip" data-copy="0x2741408077cd7C7D3943D0142bafAE28c97EAA35">Copy 0x2741…AA35</button>
+            </div>
+          </article>
+        </div>
+
+        <!-- On-Chain Smart Contracts Ledger with Working Copy Buttons -->
+        <div class="contracts-block reveal">
+          <div class="contracts-block__head">
+            <div>
+              <p class="eyebrow eyebrow--dark">On-chain · Smart contracts</p>
+              <h3>Check the contracts yourself.</h3>
+            </div>
+            <p class="contracts-block__note">
+              Ballots are recorded by public smart contracts on Ethereum, first on the Sepolia testnet, then on mainnet. Each deployed address links straight to the block explorer.
+            </p>
+          </div>
+
+          <div class="table-wrap">
+            <table class="contracts-table">
+              <thead>
+                <tr>
+                  <th scope="col">Contract</th>
+                  <th scope="col">
+                    <span class="chain-chip">
+                      <span class="chain-chip__name">Sepolia testnet (DEMO)</span>
+                      <span class="chain-chip__id">Chain 11155111</span>
+                    </span>
+                  </th>
+                  <th scope="col">
+                    <span class="chain-chip">
+                      <span class="chain-chip__name">Ethereum mainnet</span>
+                      <span class="chain-chip__id">Chain 1</span>
+                    </span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <strong>PanelRegistry</strong>
+                    <span>The ballot box: checks each proof and the voter's signature, one ballot per voter and lane.</span>
+                  </td>
+                  <td>
+                    <div class="addr-cell">
+                      <a href="https://sepolia.etherscan.io/address/0x01bd5a905C6023d7f8f8C8bFA44B9b3160E082c6" target="_blank" rel="noopener noreferrer" class="mono-link">
+                        0x01bd5a905C6023d7f8f8C8bFA44B9b3160E082c6
+                      </a>
+                      <button type="button" class="copy-chip" data-copy="0x01bd5a905C6023d7f8f8C8bFA44B9b3160E082c6">Copy</button>
+                    </div>
+                  </td>
+                  <td><span class="status-reserved">Reserved: not deployed</span></td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>Groth16Verifier</strong>
+                    <span>Checks eligibility proofs. Generated from the trusted-setup ceremony, which has not been held yet.</span>
+                  </td>
+                  <td>
+                    <div class="addr-cell">
+                      <a href="https://sepolia.etherscan.io/address/0x4D8fA49cd18e069441a3EaEC9ceB7b25Fa15b384" target="_blank" rel="noopener noreferrer" class="mono-link">
+                        0x4D8fA49cd18e069441a3EaEC9ceB7b25Fa15b384
+                      </a>
+                      <button type="button" class="copy-chip" data-copy="0x4D8fA49cd18e069441a3EaEC9ceB7b25Fa15b384">Copy</button>
+                    </div>
+                  </td>
+                  <td><span class="status-reserved">Reserved: not deployed</span></td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>DAO vault (Safe)</strong>
+                    <span>Pays the gas of sponsored ballots (invited academics and think tanks) in batches.</span>
+                  </td>
+                  <td>
+                    <div class="addr-cell">
+                      <a href="https://sepolia.etherscan.io/address/0xFfF739B7124795C99a219d41028b5F1f51CcB256" target="_blank" rel="noopener noreferrer" class="mono-link">
+                        0xFfF739B7124795C99a219d41028b5F1f51CcB256
+                      </a>
+                      <button type="button" class="copy-chip" data-copy="0xFfF739B7124795C99a219d41028b5F1f51CcB256">Copy</button>
+                    </div>
+                  </td>
+                  <td><span class="status-reserved">Reserved: not deployed</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 07 — COMMANDING CTA & FOOTER (Obsidian Pine)
+         =================================================================== -->
+    <section class="section section--dark cta-section" id="ask" data-chapter="07">
+      <div class="container">
+        <div class="cta-grid reveal">
+          <div class="cta-main">
+            <p class="eyebrow">
+              <span class="signal-dot" aria-hidden="true"></span>
+              07 · Open Participation
+            </p>
+            <h2>Ask your question.</h2>
+            <p class="section-lead section-lead--light">
+              Until submission runs on this site, an email is enough. One sentence will do, and you never have to register anywhere.
+            </p>
+            <div class="cta-buttons">
+              <a href="mailto:chris@soonami.io?subject=My%20question%20for%20the%20Rational%20Process" class="btn btn--accent btn--lg">Submit your question by email</a>
+              <a href="mailto:chris@soonami.io?subject=Joining%20the%20monthly%20meeting" class="btn btn--outline-light btn--lg">Join the monthly meeting</a>
+            </div>
+            <div class="copy-email-bar">
+              <code class="mono-email" id="contactEmail">chris@soonami.io</code>
+              <button type="button" class="btn btn--ghost" data-copy="chris@soonami.io">Copy address</button>
+            </div>
+            <p class="micro-note">
+              Once a month we meet remotely for an hour and work on the method together. Everyone is welcome, a short email is enough.
+            </p>
+          </div>
+
+          <aside class="email-template">
+            <div class="email-template__head">
+              <span class="eyebrow eyebrow--tight">What to include</span>
+              <button type="button" class="copy-chip copy-chip--dark" id="copyTemplateBtn">Copy template</button>
+            </div>
+            <pre class="template-box" id="emailTemplateText">Subject: My question for the Rational Process
+
+My question: …
+Field (optional): AI · Quantum · Nutrition · Education · Climate
+Name (optional, published only if you give it):</pre>
+            <p class="micro-note">
+              Every submitted question is published, including the ones that do not win. Your name appears only if you write it down.
+            </p>
+          </aside>
+        </div>
+
+        <footer class="site-footer">
+          <div class="footer-left">
+            <strong>The Rational Process · 42</strong>
+            <span>A project by soonami4good · In partnership with rationalprocess.org</span>
+          </div>
+          <nav class="footer-links" aria-label="Footer links">
+            <a href="mailto:chris@soonami.io">chris@soonami.io</a>
+            <a href="https://soonami4good.org" target="_blank" rel="noopener noreferrer">soonami4good.org</a>
+            <a href="https://github.com/foundance/soonami4good" target="_blank" rel="noopener noreferrer" class="footer-link--gh"><svg class="gh-icon" viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span>Voting App Code</span></a>
+            <a href="https://github.com/foundance/rationalprocess" target="_blank" rel="noopener noreferrer" class="footer-link--gh"><svg class="gh-icon" viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span>Selection Algorithm</span></a>
+            <a href="https://rationalprocess.soonami.io/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
+            <a href="https://rationalprocess.soonami.io/terms" target="_blank" rel="noopener noreferrer">Terms</a>
+          </nav>
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
